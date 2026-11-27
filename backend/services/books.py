@@ -1,0 +1,298 @@
+import hashlib
+import re
+import secrets
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+import pymupdf
+from fastapi import UploadFile
+from sqlalchemy import func, or_
+from sqlmodel import Session, select
+
+from backend.config import Settings
+from backend.models.auth import utcnow
+from backend.models.library import Author, Book, BookAuthor, BookFile, Category, StatusEvent
+
+CHUNK = 1024 * 1024
+COVER_WIDTH_PX = 360
+
+
+class LibraryError(Exception):
+    """Base class: the message is safe to show to the user."""
+
+
+class InvalidPdf(LibraryError):
+    pass
+
+
+class FileTooLarge(LibraryError):
+    pass
+
+
+class DuplicateBook(LibraryError):
+    def __init__(self, book_id: int, title: str):
+        super().__init__(f"This PDF is already in your library as “{title}”.")
+        self.book_id = book_id
+
+
+@dataclass
+class PdfInfo:
+    page_count: int
+    title: str | None
+    author: str | None
+    cover_jpeg: bytes | None
+
+
+# ---------------------------------------------------------------- PDF inspection
+
+def inspect_pdf(path: Path) -> PdfInfo:
+    try:
+        doc = pymupdf.open(path)
+    except Exception as exc:  # corrupt or not really a PDF
+        raise InvalidPdf("This PDF could not be read. It may be damaged.") from exc
+    with doc:
+        if doc.needs_pass or doc.is_encrypted:
+            raise InvalidPdf("Password-protected PDFs are not supported.")
+        if doc.page_count < 1:
+            raise InvalidPdf("This PDF has no pages.")
+        meta = doc.metadata or {}
+        cover = None
+        try:
+            page = doc.load_page(0)
+            zoom = min(max(COVER_WIDTH_PX / max(page.rect.width, 1), 0.1), 4)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            cover = pix.tobytes("jpeg", jpg_quality=80)
+        except Exception:
+            cover = None  # a missing cover must never block adding the book
+        return PdfInfo(doc.page_count, meta.get("title"), meta.get("author"), cover)
+
+
+_JUNK_TITLE = re.compile(r"(\.(pdf|docx?|indd|tex|qxd)$)|^(microsoft word|untitled)", re.I)
+
+
+def clean_title(meta_title: str | None, filename: str) -> str:
+    t = (meta_title or "").strip()
+    if len(t) >= 3 and not _JUNK_TITLE.search(t):
+        return t[:300]
+    stem = re.sub(r"[_]+", " ", Path(filename).stem).strip()
+    return (stem or "Untitled")[:300]
+
+
+def split_authors(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    out: list[str] = []
+    for part in re.split(r";|\band\b|&", raw):
+        name = part.strip()
+        if name and len(name) <= 200 and name not in out:
+            out.append(name)
+    return out[:10]
+
+
+# ---------------------------------------------------------------- upload
+
+def save_upload(db: Session, settings: Settings, upload: UploadFile) -> Book:
+    settings.ensure_dirs()
+    limit = settings.max_upload_mb * 1024 * 1024
+    tmp = settings.books_dir / f".upload-{secrets.token_hex(8)}.tmp"
+    final: Path | None = None
+    cover_path: Path | None = None
+    try:
+        digest = hashlib.sha256()
+        size = 0
+        with tmp.open("wb") as out:
+            head = upload.file.read(5)
+            if head != b"%PDF-":
+                raise InvalidPdf("That file is not a PDF.")
+            digest.update(head)
+            out.write(head)
+            size = len(head)
+            while chunk := upload.file.read(CHUNK):
+                size += len(chunk)
+                if size > limit:
+                    raise FileTooLarge(f"This file is larger than the {settings.max_upload_mb} MB limit.")
+                digest.update(chunk)
+                out.write(chunk)
+
+        sha = digest.hexdigest()
+        existing = db.exec(select(BookFile).where(BookFile.sha256 == sha)).first()
+        if existing:
+            book = db.get(Book, existing.book_id)
+            raise DuplicateBook(existing.book_id, book.title if book else "an existing book")
+
+        info = inspect_pdf(tmp)
+        final = settings.books_dir / f"{sha}.pdf"
+        tmp.replace(final)
+        cover_name = None
+        if info.cover_jpeg:
+            cover_name = f"{sha}.jpg"
+            cover_path = settings.covers_dir / cover_name
+            cover_path.write_bytes(info.cover_jpeg)
+
+        filename = (upload.filename or "book.pdf")[-255:]
+        book = Book(title=clean_title(info.title, filename))
+        db.add(book)
+        db.flush()
+        db.add(BookFile(book_id=book.id, sha256=sha, original_filename=filename, size_bytes=size,
+                        page_count=info.page_count, stored_name=f"{sha}.pdf", cover_name=cover_name))
+        _set_authors(db, book, split_authors(info.author))
+        db.commit()
+        db.refresh(book)
+        return book
+    except Exception:
+        db.rollback()
+        # A failed add must not leave orphan files behind.
+        for p in (final, cover_path):
+            if p is not None:
+                p.unlink(missing_ok=True)
+        raise
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- helpers
+
+def _set_authors(db: Session, book: Book, names: list[str]) -> None:
+    for link in db.exec(select(BookAuthor).where(BookAuthor.book_id == book.id)).all():
+        db.delete(link)
+    db.flush()
+    seen: set[str] = set()
+    for pos, name in enumerate(n.strip() for n in names):
+        if not name or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        author = db.exec(select(Author).where(func.lower(Author.name) == name.lower())).first()
+        if author is None:
+            author = Author(name=name)
+            db.add(author)
+            db.flush()
+        db.add(BookAuthor(book_id=book.id, author_id=author.id, position=pos))
+
+
+def _category_id(db: Session, name: str | None) -> int | None:
+    name = (name or "").strip()
+    if not name:
+        return None
+    cat = db.exec(select(Category).where(func.lower(Category.name) == name.lower())).first()
+    if cat is None:
+        cat = Category(name=name)
+        db.add(cat)
+        db.flush()
+    return cat.id
+
+
+def _like(text: str) -> str:
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+# ---------------------------------------------------------------- queries
+
+SORTS = ("title", "added", "updated", "rating")
+
+
+def list_books(db: Session, *, q: str | None, status: str | None, category: str | None,
+               sort: str, desc: bool, page: int, page_size: int) -> tuple[list[Book], int]:
+    stmt = select(Book)
+    if q and q.strip():
+        like = _like(q.strip())
+        by_author = (select(BookAuthor.book_id).join(Author, Author.id == BookAuthor.author_id)
+                     .where(Author.name.like(like, escape="\\")))
+        stmt = stmt.where(or_(Book.title.like(like, escape="\\"), Book.id.in_(by_author)))
+    if status:
+        stmt = stmt.where(Book.reading_status == status)
+    if category:
+        stmt = stmt.join(Category, Category.id == Book.category_id).where(func.lower(Category.name) == category.lower())
+
+    total = db.exec(select(func.count()).select_from(stmt.subquery())).one()
+
+    if sort == "rating":
+        order = [Book.rating.is_(None), Book.rating.desc() if desc else Book.rating.asc()]
+    else:
+        col = {"title": func.lower(Book.title), "added": Book.created_at, "updated": Book.updated_at}[sort]
+        order = [col.desc() if desc else col.asc()]
+    rows = db.exec(stmt.order_by(*order, Book.id).offset((page - 1) * page_size).limit(page_size)).all()
+    return list(rows), total
+
+
+def authors_for(db: Session, book_ids: list[int]) -> dict[int, list[str]]:
+    if not book_ids:
+        return {}
+    rows = db.exec(
+        select(BookAuthor.book_id, Author.name)
+        .join(Author, Author.id == BookAuthor.author_id)
+        .where(BookAuthor.book_id.in_(book_ids))
+        .order_by(BookAuthor.book_id, BookAuthor.position)
+    ).all()
+    out: dict[int, list[str]] = {i: [] for i in book_ids}
+    for book_id, name in rows:
+        out[book_id].append(name)
+    return out
+
+
+def files_for(db: Session, book_ids: list[int]) -> dict[int, BookFile]:
+    if not book_ids:
+        return {}
+    return {f.book_id: f for f in db.exec(select(BookFile).where(BookFile.book_id.in_(book_ids))).all()}
+
+
+def category_names(db: Session, ids: set[int]) -> dict[int, str]:
+    if not ids:
+        return {}
+    return {c.id: c.name for c in db.exec(select(Category).where(Category.id.in_(ids))).all()}
+
+
+def list_categories(db: Session) -> list[tuple[str, int]]:
+    rows = db.exec(
+        select(Category.name, func.count(Book.id))
+        .join(Book, Book.category_id == Category.id)
+        .group_by(Category.id)
+        .order_by(func.lower(Category.name))
+    ).all()
+    return [(n, c) for n, c in rows]
+
+
+# ---------------------------------------------------------------- update / delete
+
+def update_book(db: Session, book: Book, changes: dict) -> Book:
+    if "authors" in changes:
+        _set_authors(db, book, changes.pop("authors") or [])
+    if "category" in changes:
+        book.category_id = _category_id(db, changes.pop("category"))
+    new_status = changes.get("reading_status")
+    if new_status and new_status != book.reading_status:
+        db.add(StatusEvent(event_id=str(uuid.uuid4()), book_id=book.id,
+                           old_status=book.reading_status, new_status=new_status))
+    for key, value in changes.items():
+        setattr(book, key, value)
+    book.updated_at = utcnow()
+    db.add(book)
+    db.commit()
+    db.refresh(book)
+    return book
+
+
+def delete_book(db: Session, settings: Settings, book: Book) -> None:
+    files = db.exec(select(BookFile).where(BookFile.book_id == book.id)).all()
+    to_remove = []
+    for f in files:
+        to_remove.append(settings.books_dir / f.stored_name)
+        if f.cover_name:
+            to_remove.append(settings.covers_dir / f.cover_name)
+        db.delete(f)
+    for ev in db.exec(select(StatusEvent).where(StatusEvent.book_id == book.id)).all():
+        db.delete(ev)
+    for link in db.exec(select(BookAuthor).where(BookAuthor.book_id == book.id)).all():
+        db.delete(link)
+    db.flush()
+    db.delete(book)
+    db.commit()
+    # Remove files only after the database change succeeded.
+    for p in to_remove:
+        p.unlink(missing_ok=True)
+    # Tidy authors and categories that no longer belong to any book.
+    for a in db.exec(select(Author).where(~Author.id.in_(select(BookAuthor.author_id)))).all():
+        db.delete(a)
+    for c in db.exec(select(Category).where(~Category.id.in_(select(Book.category_id).where(Book.category_id.is_not(None))))).all():
+        db.delete(c)
+    db.commit()

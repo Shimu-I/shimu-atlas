@@ -6,7 +6,17 @@ A local-first personal library, PDF reader, notes system and (later) AI research
 Single user, runs on your own machine, no paid APIs. Personal data (`data/`, PDFs, databases, `.env`) is git-ignored.
 
 **Status:** Phase 1b — design system and app shell on top of the 1a backend. No books or reading features yet.
-Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
+Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
+
+## Look and feel
+
+The interface uses the **Cherry Blossom** palette (Raisin Black, Silver Pink, Desert Sand, New York Pink, Deep Puce) with DM Serif Display headings and DM Sans for the interface; book reading uses Source Serif 4. There is a light and a dark theme, and every text and background pairing is checked against WCAG AA (`npm run check:contrast`).
+
+| Light | Dark |
+|-------|------|
+| ![Home, light theme](docs/screenshots/home-light.png) | ![Home, dark theme](docs/screenshots/home-dark.png) |
+
+Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
 
 ## Setup (Ubuntu)
 

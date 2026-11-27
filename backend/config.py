@@ -15,12 +15,21 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     login_max_failures: int = 5
     login_window_seconds: int = 300
+    max_upload_mb: int = 300
 
     @property
     def db_url(self) -> str:
         if self.database_url:
             return self.database_url
         return f"sqlite:///{(self.data_dir / 'database' / 'atlas.db').resolve()}"
+
+    @property
+    def books_dir(self) -> Path:
+        return self.data_dir / "books"
+
+    @property
+    def covers_dir(self) -> Path:
+        return self.data_dir / "covers"
 
     def ensure_dirs(self) -> None:
         for sub in ("database", "books", "covers", "backups"):

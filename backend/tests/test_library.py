@@ -1,0 +1,211 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import Session, select
+
+from backend.config import Settings
+from backend.main import create_app
+from backend.models.library import Author, BookFile, StatusEvent
+from backend.tests.conftest import CREDS
+from backend.tests.pdfs import make_pdf
+from sqlmodel import SQLModel
+
+
+def upload(c, data: bytes, name: str = "book.pdf"):
+    return c.post("/api/books/upload", files={"file": (name, data, "application/pdf")})
+
+
+def add(c, marker: str, title="Test Book", author="Ada Lovelace", **kw):
+    r = upload(c, make_pdf(title=title, author=author, marker=marker, **kw), f"{marker}.pdf")
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def stored_files(c):
+    s: Settings = c.app.state.settings
+    return sorted(p.name for p in s.books_dir.iterdir()), sorted(p.name for p in s.covers_dir.iterdir())
+
+
+# ------------------------------------------------------------------ upload
+
+def test_upload_extracts_real_metadata_and_stores_by_hash(logged_in):
+    b = add(logged_in, "x", title="Deep Learning", author="Ian Goodfellow; Yoshua Bengio and Aaron Courville", pages=4)
+    assert b["title"] == "Deep Learning"
+    assert b["authors"] == ["Ian Goodfellow", "Yoshua Bengio", "Aaron Courville"]
+    assert b["pdf"]["page_count"] == 4 and b["has_cover"] is True
+    assert b["reading_status"] == "not_started"
+    books, covers = stored_files(logged_in)
+    with Session(logged_in.app.state.engine) as db:
+        sha = db.exec(select(BookFile)).one().sha256
+    assert books == [f"{sha}.pdf"] and covers == [f"{sha}.jpg"]
+
+
+def test_title_falls_back_to_filename_when_metadata_missing_or_junk(logged_in):
+    r = upload(logged_in, make_pdf(title=None, author=None, marker="m"), "hands_on_machine_learning.pdf")
+    assert r.json()["title"] == "hands on machine learning" and r.json()["authors"] == []
+    r = upload(logged_in, make_pdf(title="Microsoft Word - ch1.docx", marker="n"), "Clean Code.pdf")
+    assert r.json()["title"] == "Clean Code"
+
+
+def test_duplicate_pdf_is_rejected_even_under_another_filename(logged_in):
+    data = make_pdf(marker="dup")
+    first = upload(logged_in, data, "one.pdf").json()
+    r = upload(logged_in, data, "renamed-copy.pdf")
+    assert r.status_code == 409 and r.json()["book_id"] == first["id"]
+    assert "already in your library" in r.json()["detail"]
+    assert logged_in.get("/api/books").json()["total"] == 1
+    assert len(stored_files(logged_in)[0]) == 1
+
+
+def test_non_pdf_and_corrupt_pdf_rejected_without_leaving_files(logged_in):
+    assert upload(logged_in, b"just some text", "notes.pdf").status_code == 422
+    corrupt = b"%PDF-1.7\n" + b"garbage" * 50
+    assert upload(logged_in, corrupt).status_code == 422
+    assert stored_files(logged_in) == ([], [])
+    assert logged_in.get("/api/books").json()["total"] == 0
+
+
+def test_password_protected_pdf_rejected(logged_in):
+    r = upload(logged_in, make_pdf(password="secret", marker="enc"))
+    assert r.status_code == 422 and "Password" in r.json()["detail"]
+    assert stored_files(logged_in) == ([], [])
+
+
+def test_oversized_upload_rejected(tmp_path):
+    app = create_app(Settings(data_dir=tmp_path / "d", max_upload_mb=1, _env_file=None))
+    with TestClient(app) as c:
+        SQLModel.metadata.create_all(app.state.engine)
+        c.post("/api/auth/setup", json=CREDS)
+        r = upload(c, b"%PDF-1.7\n" + b"0" * (2 * 1024 * 1024))
+        assert r.status_code == 413
+        assert stored_files(c) == ([], [])
+
+
+# ------------------------------------------------------------------ auth
+
+@pytest.mark.parametrize("method,path", [
+    ("get", "/api/books"), ("get", "/api/books/1"), ("get", "/api/books/1/file"),
+    ("get", "/api/books/1/cover"), ("patch", "/api/books/1"), ("delete", "/api/books/1"),
+    ("post", "/api/books/upload"), ("get", "/api/categories"),
+])
+def test_every_library_endpoint_requires_login(client, method, path):
+    assert getattr(client, method)(path).status_code == 401
+
+
+# ------------------------------------------------------------------ list / search
+
+def test_search_filter_sort_and_pagination(logged_in):
+    add(logged_in, "1", title="Python Crash Course", author="Eric Matthes")
+    add(logged_in, "2", title="Deep Learning", author="Ian Goodfellow")
+    add(logged_in, "3", title="100% Pure_Python", author="Zed Shaw")
+    ids = {b["title"]: b["id"] for b in logged_in.get("/api/books").json()["items"]}
+
+    def titles(**params):
+        return [b["title"] for b in logged_in.get("/api/books", params=params).json()["items"]]
+
+    assert titles() == ["100% Pure_Python", "Deep Learning", "Python Crash Course"]
+    assert titles(q="PYTHON") == ["100% Pure_Python", "Python Crash Course"]
+    assert titles(q="goodfellow") == ["Deep Learning"]          # matches author
+    assert titles(q="100%") == ["100% Pure_Python"]              # % is literal, not a wildcard
+    assert titles(q="_") == ["100% Pure_Python"]                 # _ is literal too
+    assert titles(q="nothing like this") == []
+
+    logged_in.patch(f"/api/books/{ids['Deep Learning']}", json={"reading_status": "reading", "category": "AI", "rating": 5})
+    logged_in.patch(f"/api/books/{ids['Python Crash Course']}", json={"rating": 3})
+    assert titles(status="reading") == ["Deep Learning"]
+    assert titles(category="ai") == ["Deep Learning"]
+    assert titles(sort="rating", order="desc") == ["Deep Learning", "Python Crash Course", "100% Pure_Python"]  # unrated last
+    assert titles(sort="added", order="desc")[0] == "100% Pure_Python"
+
+    page2 = logged_in.get("/api/books", params={"page": 2, "page_size": 2}).json()
+    assert page2["total"] == 3 and len(page2["items"]) == 1 and page2["page"] == 2
+
+
+# ------------------------------------------------------------------ update
+
+def test_patch_edits_metadata_and_authors(logged_in):
+    b = add(logged_in, "p", title="Old Title", author="Wrong Name")
+    r = logged_in.patch(f"/api/books/{b['id']}", json={
+        "title": "Hands-On Machine Learning", "authors": ["Aurélien Géron"], "publisher": "O'Reilly",
+        "publication_year": 2022, "isbn": "978-1-098-12597-4", "difficulty": "intermediate",
+        "physical_copy": True, "category": "Machine Learning", "review": "Great.",
+    })
+    assert r.status_code == 200
+    out = r.json()
+    assert out["title"] == "Hands-On Machine Learning" and out["authors"] == ["Aurélien Géron"]
+    assert out["category"] == "Machine Learning" and out["physical_copy"] is True and out["publication_year"] == 2022
+    assert logged_in.get("/api/categories").json() == [{"name": "Machine Learning", "count": 1}]
+
+
+def test_patch_clears_optional_fields_and_reuses_category_case_insensitively(logged_in):
+    a, b = add(logged_in, "a"), add(logged_in, "b")
+    logged_in.patch(f"/api/books/{a['id']}", json={"category": "NLP", "publisher": "X"})
+    logged_in.patch(f"/api/books/{b['id']}", json={"category": "nlp"})
+    assert logged_in.get("/api/categories").json() == [{"name": "NLP", "count": 2}]
+    out = logged_in.patch(f"/api/books/{a['id']}", json={"category": "", "publisher": "  "}).json()
+    assert out["category"] is None and out["publisher"] is None
+
+
+@pytest.mark.parametrize("body", [
+    {"title": ""}, {"title": None}, {"rating": 6}, {"rating": 0}, {"publication_year": 12},
+    {"isbn": "123"}, {"reading_status": "finished"}, {"difficulty": "expert"},
+])
+def test_patch_rejects_invalid_values(logged_in, body):
+    b = add(logged_in, "v")
+    assert logged_in.patch(f"/api/books/{b['id']}", json=body).status_code == 422
+
+
+def test_status_changes_are_recorded_and_never_automatic(logged_in):
+    b = add(logged_in, "s")
+    assert b["reading_status"] == "not_started"
+    logged_in.patch(f"/api/books/{b['id']}", json={"reading_status": "reading"})
+    logged_in.patch(f"/api/books/{b['id']}", json={"reading_status": "reading"})   # no change, no event
+    logged_in.patch(f"/api/books/{b['id']}", json={"title": "Renamed"})             # unrelated edit, no event
+    logged_in.patch(f"/api/books/{b['id']}", json={"reading_status": "completed"})
+    with Session(logged_in.app.state.engine) as db:
+        evs = db.exec(select(StatusEvent).order_by(StatusEvent.id)).all()
+    assert [(e.old_status, e.new_status) for e in evs] == [("not_started", "reading"), ("reading", "completed")]
+    assert len({e.event_id for e in evs}) == 2
+
+
+def test_missing_book_is_404(logged_in):
+    for call in (logged_in.get, logged_in.delete):
+        assert call("/api/books/999").status_code == 404
+    assert logged_in.patch("/api/books/999", json={"title": "x"}).status_code == 404
+
+
+# ------------------------------------------------------------------ files
+
+def test_pdf_is_served_with_range_support_and_cover_is_jpeg(logged_in):
+    data = make_pdf(marker="rng", pages=5)
+    b = upload(logged_in, data).json()
+    full = logged_in.get(f"/api/books/{b['id']}/file")
+    assert full.status_code == 200 and full.content == data
+    assert full.headers["content-type"] == "application/pdf"
+    assert full.headers["x-content-type-options"] == "nosniff"
+    part = logged_in.get(f"/api/books/{b['id']}/file", headers={"Range": "bytes=0-9"})
+    assert part.status_code == 206 and part.content == data[:10]
+    cover = logged_in.get(f"/api/books/{b['id']}/cover")
+    assert cover.status_code == 200 and cover.content[:3] == b"\xff\xd8\xff"
+
+
+# ------------------------------------------------------------------ delete
+
+def test_delete_removes_rows_files_and_orphans_but_keeps_other_books(logged_in):
+    keep = add(logged_in, "keep", title="Keep", author="Shared Author")
+    gone = add(logged_in, "gone", title="Gone", author="Shared Author; Only Here")
+    logged_in.patch(f"/api/books/{gone['id']}", json={"reading_status": "reading", "category": "Temp"})
+    assert logged_in.delete(f"/api/books/{gone['id']}").status_code == 204
+    assert logged_in.get(f"/api/books/{gone['id']}").status_code == 404
+    assert logged_in.get(f"/api/books/{keep['id']}/file").status_code == 200
+    assert len(stored_files(logged_in)[0]) == 1 and len(stored_files(logged_in)[1]) == 1
+    with Session(logged_in.app.state.engine) as db:
+        assert [a.name for a in db.exec(select(Author)).all()] == ["Shared Author"]
+        assert db.exec(select(StatusEvent)).all() == []
+    assert logged_in.get("/api/categories").json() == []
+
+
+def test_deleted_pdf_can_be_added_again(logged_in):
+    data = make_pdf(marker="again")
+    first = upload(logged_in, data).json()
+    logged_in.delete(f"/api/books/{first['id']}")
+    assert upload(logged_in, data).status_code == 201
