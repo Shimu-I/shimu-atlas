@@ -5,7 +5,7 @@
 A local-first personal library, PDF reader, notes system and (later) AI research assistant.
 Single user, runs on your own machine, no paid APIs. Personal data (`data/`, PDFs, databases, `.env`) is git-ignored.
 
-**Status:** Phase 1b — design system and app shell on top of the 1a backend. No books or reading features yet.
+**Status:** Phase 1c — your library works: add PDFs, search, edit details. The built-in PDF reader with page tracking is the next step (1d).
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
 
 ## Look and feel
@@ -17,6 +17,23 @@ The interface uses the **Cherry Blossom** palette (Raisin Black, Silver Pink, De
 | ![Home, light theme](docs/screenshots/home-light.png) | ![Home, dark theme](docs/screenshots/home-dark.png) |
 
 Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
+
+## What works today
+
+- **Add books** by uploading PDFs (several at a time, or drag and drop). Atlas reads the title, author, page count and a cover from the file itself, and you can correct any detail afterwards.
+- **No duplicate files:** every PDF is identified by its SHA-256 fingerprint, so adding the same file twice (even renamed) is refused with a link to the existing book.
+- **Safe uploads:** only real PDFs are accepted (checked by content, not file name); damaged, password-protected and oversized files are rejected with a clear reason, and nothing is left behind.
+- **Browse:** grid or list view, search by title or author, filter by reading status and category, sort, and paginate. Filters live in the address bar, so the back button works.
+- **Book page:** edit all details, set your reading status and rating, open the PDF, or delete the book (with confirmation). A book is only ever marked *Completed* by you.
+- **Private:** PDFs and covers are served only to a signed-in user. They are never exposed as public files.
+
+| Library | Book page |
+|---------|-----------|
+| ![Library grid](docs/screenshots/library-grid.png) | ![Book details](docs/screenshots/book-details.png) |
+
+*Screenshots use three throwaway test PDFs, not a real collection.*
+
+Not built yet: the reader and reading-progress sync (1d), a live dashboard (1e), and the career filter (careers arrive in Phase 4).
 
 ## Setup (Ubuntu)
 
@@ -51,10 +68,19 @@ Create it once with `POST /api/auth/setup` (username 3+ chars, password 10+ char
 ## Tests
 
 ```bash
-source .venv/bin/activate && python -m pytest
+source .venv/bin/activate && python -m pytest      # backend: 46 tests
+cd frontend && npm test                          # frontend: 24 tests
 ```
 
+## Your data and backups
+
+Everything personal lives in `data/` (git-ignored): `data/database/atlas.db`, the stored PDFs in `data/books/` (named by fingerprint) and covers in `data/covers/`. Back up the whole folder. Deleting a book in the app deletes its stored copy, so keep your originals elsewhere too. Restore and automatic backups arrive in Phase 7.
+
 ## Troubleshooting
+
+- **Upload says "not a PDF" or "could not be read"** — the file is damaged or not a real PDF. Re-download it, or open it in a PDF viewer to check.
+- **Upload says "larger than the limit"** — raise `ATLAS_MAX_UPLOAD_MB` in `.env` (default 300).
+- **Password-protected PDF** — remove the password first; Atlas cannot read encrypted files.
 
 - **`No module named 'backend'`** — run commands from the repository root.
 - **Locked out by login rate limit** — wait 5 minutes (configurable via `ATLAS_LOGIN_*`) or restart the server.

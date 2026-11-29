@@ -5,6 +5,7 @@ import { NAV } from "./lib/nav";
 import { AppShell } from "./components/layout/AppShell";
 import { AuthPage } from "./pages/AuthPage";
 import { Dashboard } from "./pages/Dashboard";
+import { BookDetailPage } from "./pages/BookDetail";
 import { LibraryPage } from "./pages/Library";
 import { SettingsPage } from "./pages/Settings";
 import { Stub } from "./pages/Stub";
@@ -44,6 +45,7 @@ export default function App() {
       <Route element={<AppShell username={auth.username} onSignOut={signOut} />}>
         <Route index element={<Dashboard />} />
         <Route path="library" element={<LibraryPage />} />
+        <Route path="library/:id" element={<BookDetailPage />} />
         <Route path="settings" element={<SettingsPage onSignOut={signOut} />} />
         {NAV.filter((n) => !["/", "/library", "/settings"].includes(n.to)).map((n) => (
           <Route key={n.to} path={n.to.slice(1)} element={<Stub />} />
