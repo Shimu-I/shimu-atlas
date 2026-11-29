@@ -24,3 +24,12 @@
 - Fonts: DM Serif Display (headings), DM Sans (interface), Source Serif 4 kept for reading. Inter removed.
 - Contrast checker extended to 23 pairings per theme (headings, sidebar, errors, reading surface). One link colour was darkened to pass.
 - Dependencies: frontend already on latest majors; backend minor updates applied (fastapi, httpx, pydantic).
+
+## Phase 1c — Library
+- New tables (migration 0002): authors, categories, books, book_authors, book_files, status_events. Authors and categories are normalised and reused case-insensitively; orphans are tidied on delete.
+- Uploads stream to a temporary file while hashing; the first bytes must be `%PDF-`; size is capped by `ATLAS_MAX_UPLOAD_MB`. Stored names are the SHA-256, never the user's filename, so there is no path-traversal surface. Failed uploads remove every partial file.
+- Duplicate detection is checked in code and enforced again by a UNIQUE constraint on `book_files.sha256`.
+- Metadata comes from PyMuPDF; junk titles (e.g. "Microsoft Word - x.docx") fall back to the file name. Cover = first page rendered to a 360 px JPEG; a failed cover never blocks adding a book.
+- `Completed` can only be set by the user via PATCH; every status change writes a `status_events` row (no row when nothing changed).
+- Verification: tests were mutation-checked (deliberately breaking dedupe and status logging makes them fail). A real-browser run uploaded PDFs, hit duplicate and fake-file errors, searched, edited, deleted, and confirmed no horizontal overflow at 360/390/768/1024/1440 in both themes. Files on disk matched database rows after a delete.
+- Decision: category is free text backed by a table (type a new one, or pick an existing one) instead of a fixed list.

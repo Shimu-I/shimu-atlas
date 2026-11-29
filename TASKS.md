@@ -14,7 +14,14 @@
   - [x] 11 sections incl. Analytics as honest empty states; Settings shows real server status
   - [x] 9 frontend tests; no horizontal overflow at 360/390/768/1024/1440
   - [ ] Checked by you on your own screen and phone
-- [ ] 1c Library (upload, SHA-256 dedupe, metadata) — writes `status_events`
+- [ ] **1c Library** — in review
+  - [x] Upload with magic-byte check, size limit, SHA-256 dedupe, metadata + cover from the PDF
+  - [x] Grid/list, search (title, author), status + category filters, sort, pagination (URL state)
+  - [x] Book page: edit details, status, rating, open PDF, delete with confirmation
+  - [x] Status changes recorded in `status_events` (for Analytics)
+  - [x] PDFs and covers only served to signed-in users, with HTTP range support
+  - [x] 46 backend + 24 frontend tests; end-to-end run in a real browser against the real backend
+  - [ ] Tried by you with your real PDFs
 - [ ] 1d PDF reader (progress sync, bookmarks) — writes `reading_sessions` / `progress_events`
 - [ ] 1e Dashboard (real data only)
 - [ ] 1f Test on PC and phone
@@ -25,6 +32,10 @@
 - [ ] Phase 7 PWA, remote access, backup/restore
 
 ## Known gaps (not built on purpose)
+- Career-relevance filter: needs the career module (Phase 4).
+- Search is a plain title/author match, which is plenty for ~19 books; full-text search over book contents arrives with Phase 3.
+- No bulk edit, and no separate screens for managing authors or categories yet.
+- Titles and authors come from PDF metadata, which is sometimes wrong or missing: check them once after adding.
 - Toasts exist but nothing triggers them yet.
 - Global search currently covers pages and commands only; books and notes join when those exist.
 - No PWA manifest or service worker yet (Phase 7).

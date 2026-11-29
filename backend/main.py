@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from backend import __version__
-from backend.api import auth, health
+from backend.api import auth, books, health
 from backend.config import Settings, get_settings
 from backend.database.session import make_engine
 from backend.services.auth import LoginLimiter
@@ -26,6 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(books.router)
     return app
 
 
