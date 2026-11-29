@@ -27,7 +27,9 @@
 - [ ] 1f Test on PC and phone
 
 ## Later phases
-- [ ] Phase 2 Notes · 3 RAG · 4 Careers · 5 Recommendations
+- [x] Recommendation engine design written (docs/RECOMMENDATION_DESIGN.md); awaiting your answers to its 3 open questions
+- [ ] Phone access: backend serves the built app, installable PWA, Tailscale HTTPS guide
+- [ ] Phase 2 Notes · 3 RAG · 4 Careers · 5 Recommendations (R0–R4 in the design doc)
 - [ ] Phase 6 Projects + **Analytics** (see docs/ANALYTICS_PLAN.md)
 - [ ] Phase 7 PWA, remote access, backup/restore
 
