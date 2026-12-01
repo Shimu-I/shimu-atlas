@@ -28,12 +28,20 @@
 
 ## Later phases
 - [x] Recommendation engine design written (docs/RECOMMENDATION_DESIGN.md); awaiting your answers to its 3 open questions
-- [ ] Phone access: backend serves the built app, installable PWA, Tailscale HTTPS guide
+- [ ] **Phone access** — in review
+  - [x] Backend serves the built app (deep links, HEAD, safe paths, cache headers, strict CSP on app pages)
+  - [x] Installable PWA: manifest, generated icons, service worker that never touches /api, install panel in Settings
+  - [x] Phone fixes: no iOS input zoom, 44px+ tap targets, plain-language offline screen with Try again
+  - [x] scripts/start.sh, systemd service file, docs/PHONE_ACCESS.md
+  - [x] 60 backend + 39 frontend tests; emulated Pixel 7 + iPhone 14 run (39 checks)
+  - [ ] Tried by you on a real phone over Tailscale
 - [ ] Phase 2 Notes · 3 RAG · 4 Careers · 5 Recommendations (R0–R4 in the design doc)
 - [ ] Phase 6 Projects + **Analytics** (see docs/ANALYTICS_PLAN.md)
 - [ ] Phase 7 PWA, remote access, backup/restore
 
 ## Known gaps (not built on purpose)
+- No offline reading: the phone needs the laptop to be reachable (the app says so clearly).
+- No push notifications.
 - Career-relevance filter: needs the career module (Phase 4).
 - Search is a plain title/author match, which is plenty for ~19 books; full-text search over book contents arrives with Phase 3.
 - No bulk edit, and no separate screens for managing authors or categories yet.

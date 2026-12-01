@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { WifiOff } from "lucide-react";
 import { Route, Routes } from "react-router-dom";
 import { api, ApiError } from "./lib/api";
 import { NAV } from "./lib/nav";
 import { AppShell } from "./components/layout/AppShell";
+import { Button } from "./components/ui/Button";
 import { AuthPage } from "./pages/AuthPage";
 import { Dashboard } from "./pages/Dashboard";
 import { BookDetailPage } from "./pages/BookDetail";
@@ -36,8 +38,18 @@ export default function App() {
 
   if (auth.state === "loading") return <div role="status" className="p-8 text-muted">Loading…</div>;
   if (auth.state === "offline")
-    return <main className="p-8"><h1 className="font-display text-2xl text-heading">Cannot reach the server</h1>
-      <p className="mt-2 text-muted">Start the backend (<code>uvicorn backend.main:app</code>) and reload this page.</p></main>;
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6">
+        <WifiOff aria-hidden className="mb-4 text-accent-text" size={28} />
+        <h1 className="font-display text-3xl text-heading">Cannot reach your Atlas server</h1>
+        <p className="mt-3 text-muted">
+          Your library lives on your own computer. Check that it is switched on and awake, and that Tailscale is
+          connected on this device{typeof navigator !== "undefined" && navigator.onLine === false ? " (this device is offline right now)" : ""}.
+        </p>
+        <p className="mt-2 text-sm text-muted">On the computer, the server starts with <code>scripts/start.sh</code>.</p>
+        <Button variant="primary" className="mt-6 self-start" onClick={() => { setAuth({ state: "loading" }); void refresh(); }}>Try again</Button>
+      </main>
+    );
   if (auth.state === "setup" || auth.state === "login") return <AuthPage setup={auth.state === "setup"} onDone={refresh} />;
 
   return (

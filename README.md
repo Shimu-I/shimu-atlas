@@ -5,7 +5,7 @@
 A local-first personal library, PDF reader, notes system and (later) AI research assistant.
 Single user, runs on your own machine, no paid APIs. Personal data (`data/`, PDFs, databases, `.env`) is git-ignored.
 
-**Status:** Phase 1c — your library works: add PDFs, search, edit details. The built-in PDF reader with page tracking is the next step (1d).
+**Status:** Phase 1c+ — your library works and installs on your phone. The built-in PDF reader with page tracking is the next step (1d).
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Recommendation design: [docs/RECOMMENDATION_DESIGN.md](docs/RECOMMENDATION_DESIGN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
 
 ## Look and feel
@@ -33,6 +33,8 @@ Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.m
 
 *Screenshots use three throwaway test PDFs, not a real collection.*
 
+- **On your phone:** the backend serves the app itself, and it installs like a native app (Android and iPhone). Reached privately through Tailscale over HTTPS. See [docs/PHONE_ACCESS.md](docs/PHONE_ACCESS.md).
+
 Not built yet: the reader and reading-progress sync (1d), a live dashboard (1e), and the career filter (careers arrive in Phase 4).
 
 ## Setup (Ubuntu)
@@ -44,6 +46,8 @@ cp .env.example .env          # adjust if needed
 alembic upgrade head          # creates data/database/atlas.db
 uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
+
+Or, in one step (builds the app if needed, migrates, serves everything on one port): `scripts/start.sh`.
 
 Open http://127.0.0.1:8000/api/health, or http://127.0.0.1:8000/docs for the API explorer.
 The server binds to `127.0.0.1` only. Remote access will go through Tailscale (Phase 7).
@@ -68,8 +72,8 @@ Create it once with `POST /api/auth/setup` (username 3+ chars, password 10+ char
 ## Tests
 
 ```bash
-source .venv/bin/activate && python -m pytest      # backend: 46 tests
-cd frontend && npm test                          # frontend: 24 tests
+source .venv/bin/activate && python -m pytest      # backend: 60 tests
+cd frontend && npm test                          # frontend: 39 tests
 ```
 
 ## Your data and backups

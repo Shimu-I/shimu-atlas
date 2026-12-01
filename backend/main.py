@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from backend import __version__
 from backend.api import auth, books, health
+from backend.api.spa import mount_frontend
 from backend.config import Settings, get_settings
 from backend.database.session import make_engine
 from backend.services.auth import LoginLimiter
@@ -27,6 +28,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(books.router)
+
+    @app.middleware("http")
+    async def security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
+    # Registered last so it can never shadow an API route.
+    if (settings.frontend_dist / "index.html").is_file():
+        mount_frontend(app, settings.frontend_dist)
     return app
 
 

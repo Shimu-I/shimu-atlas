@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_window_seconds: int = 300
     max_upload_mb: int = 300
+    frontend_dist: Path = Path("frontend/dist")
 
     @property
     def db_url(self) -> str:

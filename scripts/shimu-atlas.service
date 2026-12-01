@@ -1,0 +1,19 @@
+# Optional: start Atlas automatically when you log in (and keep it running).
+# Install:
+#   mkdir -p ~/.config/systemd/user
+#   cp scripts/shimu-atlas.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now shimu-atlas
+#   loginctl enable-linger "$USER"      # keep running when you are not logged in
+# Assumes the project is in ~/shimu-atlas.
+[Unit]
+Description=Shimu Atlas
+After=network.target
+
+[Service]
+WorkingDirectory=%h/shimu-atlas
+ExecStart=%h/shimu-atlas/scripts/start.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -38,3 +38,12 @@
 - PRs #1–#3 merged into `setup/init`; `main` created from the merged commit. Changing the default branch and repository visibility is not possible from this connection and must be done in GitHub settings.
 - Dependency audit: all frameworks were already latest except patch releases; updated lucide-react 1.84.0, SQLAlchemy 2.1.9, uvicorn 0.55.0. All tests and the build pass afterwards.
 - Wrote docs/RECOMMENDATION_DESIGN.md: content-based filtering with a Rocchio taste profile, MMR for variety, Thompson-sampling exploration from accept/dismiss/postpone, rule-based fallback under a data threshold, and a leave-one-out evaluation plan with explicit limits. No engine code yet.
+
+## Phone access
+- One process serves API and app (`backend/api/spa.py`). Real files are served as-is; extension-less unknown paths return index.html (deep links); missing files with an extension are a real 404; `/api/*` is never answered with the app. Path traversal attempts are tested. HEAD works (found by a real `curl -I` probe, not by the unit tests, and then fixed).
+- Strict CSP on app pages only (no inline scripts; the theme bootstrap moved to `/theme-init.js`). Not applied to API/PDF responses so PDF viewers are unaffected.
+- Service worker: caches only the app shell and hashed assets; ignores `/api/`, non-GET and cross-origin requests. The privacy test runs the real worker code in a sandbox and was mutation-checked (removing the guard makes it fail).
+- Phone details: fields forced to 16px on touch devices (iOS otherwise zooms), all primary taps at least 44px, offline screen rewritten for non-developers with a working Try again.
+- Verification: 60 backend + 39 frontend tests; emulated Pixel 7 and iPhone 14 against the production server (installability reported clean by Chrome, offline behaviour, Cache Storage holds 0 entries under /api, no CSP violations or console errors, no overflow). Not tested on a real device or real Tailscale.
+- A test script initially re-applied the light theme on every page load and made the dark screenshot look light; fixed the script and re-verified dark mode properly.
+- Housekeeping: stopped tracking `tsconfig.tsbuildinfo`.
