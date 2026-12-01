@@ -1,0 +1,79 @@
+from pydantic import NaiveDatetime
+from sqlmodel import Field, SQLModel
+
+from backend.models.auth import utcnow
+
+READING_STATUSES = ("not_started", "reading", "paused", "completed", "revisit")
+DIFFICULTIES = ("beginner", "intermediate", "advanced")
+
+
+class Author(SQLModel, table=True):
+    __tablename__ = "authors"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True, max_length=200)
+
+
+class Category(SQLModel, table=True):
+    __tablename__ = "categories"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True, max_length=100)
+
+
+class Book(SQLModel, table=True):
+    __tablename__ = "books"
+
+    id: int | None = Field(default=None, primary_key=True)
+    title: str = Field(index=True, max_length=300)
+    publisher: str | None = Field(default=None, max_length=200)
+    edition: str | None = Field(default=None, max_length=100)
+    publication_year: int | None = None
+    isbn: str | None = Field(default=None, max_length=20)
+    description: str | None = None
+    category_id: int | None = Field(default=None, foreign_key="categories.id", index=True)
+    difficulty: str | None = Field(default=None, max_length=20)
+    physical_copy: bool = False
+    rating: int | None = None
+    review: str | None = None
+    # Only the user ever sets "completed"; opening the last page never does.
+    reading_status: str = Field(default="not_started", max_length=20, index=True)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
+
+
+class BookAuthor(SQLModel, table=True):
+    __tablename__ = "book_authors"
+
+    book_id: int = Field(foreign_key="books.id", primary_key=True)
+    author_id: int = Field(foreign_key="authors.id", primary_key=True, index=True)
+    position: int = 0
+
+
+class BookFile(SQLModel, table=True):
+    """One stored PDF. The SHA-256 is unique, so the same file can never be stored twice."""
+
+    __tablename__ = "book_files"
+
+    id: int | None = Field(default=None, primary_key=True)
+    book_id: int = Field(foreign_key="books.id", index=True)
+    sha256: str = Field(unique=True, index=True, max_length=64)
+    original_filename: str = Field(max_length=255)
+    size_bytes: int
+    page_count: int
+    stored_name: str = Field(max_length=80)  # "<sha256>.pdf"; never derived from user input
+    cover_name: str | None = Field(default=None, max_length=80)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+
+
+class StatusEvent(SQLModel, table=True):
+    """History of reading-status changes (feeds the Analytics module later)."""
+
+    __tablename__ = "status_events"
+
+    id: int | None = Field(default=None, primary_key=True)
+    event_id: str = Field(unique=True, index=True, max_length=36)
+    book_id: int = Field(foreign_key="books.id", index=True)
+    old_status: str | None = Field(default=None, max_length=20)
+    new_status: str = Field(max_length=20)
+    occurred_at: NaiveDatetime = Field(default_factory=utcnow)

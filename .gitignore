@@ -1,6 +1,6 @@
 # Personal data: never commit books, notes, databases or secrets
 data/
-models/
+/models/
 *.pdf
 *.db
 *.sqlite
