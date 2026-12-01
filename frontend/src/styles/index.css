@@ -49,3 +49,10 @@ body {
 }
 
 dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+
+/* Phones: iOS Safari zooms the page when a field is focused unless its text is at least 16px. */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
+}
+html { -webkit-text-size-adjust: 100%; }
+button, a, select, input, textarea { touch-action: manipulation; }
