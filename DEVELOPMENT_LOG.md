@@ -33,3 +33,8 @@
 - `Completed` can only be set by the user via PATCH; every status change writes a `status_events` row (no row when nothing changed).
 - Verification: tests were mutation-checked (deliberately breaking dedupe and status logging makes them fail). A real-browser run uploaded PDFs, hit duplicate and fake-file errors, searched, edited, deleted, and confirmed no horizontal overflow at 360/390/768/1024/1440 in both themes. Files on disk matched database rows after a delete.
 - Decision: category is free text backed by a table (type a new one, or pick an existing one) instead of a fixed list.
+
+## Recommendation design and dependency check
+- PRs #1–#3 merged into `setup/init`; `main` created from the merged commit. Changing the default branch and repository visibility is not possible from this connection and must be done in GitHub settings.
+- Dependency audit: all frameworks were already latest except patch releases; updated lucide-react 1.84.0, SQLAlchemy 2.1.9, uvicorn 0.55.0. All tests and the build pass afterwards.
+- Wrote docs/RECOMMENDATION_DESIGN.md: content-based filtering with a Rocchio taste profile, MMR for variety, Thompson-sampling exploration from accept/dismiss/postpone, rule-based fallback under a data threshold, and a leave-one-out evaluation plan with explicit limits. No engine code yet.
