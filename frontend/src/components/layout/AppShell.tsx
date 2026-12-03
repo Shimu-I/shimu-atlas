@@ -9,7 +9,7 @@ function loadCollapsed() {
   try { return localStorage.getItem("atlas-sidebar") === "collapsed"; } catch { return false; }
 }
 
-export function AppShell({ username, onSignOut }: { username: string; onSignOut: () => void }) {
+export function AppShell({ username, onSignOut }: { username?: string; onSignOut?: () => void }) {
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);

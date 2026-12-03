@@ -41,3 +41,18 @@ describe("when the server cannot be reached (laptop asleep, Tailscale off)", () 
     expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
   });
 });
+
+describe("login switched off", () => {
+  it("opens straight to Home with no sign-in screen or sign-out controls", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/auth/me"))
+        return new Response(JSON.stringify({ id: 1, username: "owner", auth_required: false }), { status: 200 });
+      return new Response(JSON.stringify({}), { status: 200 });
+    }));
+    renderApp();
+    expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+    expect(screen.queryByText("owner")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+  });
+});

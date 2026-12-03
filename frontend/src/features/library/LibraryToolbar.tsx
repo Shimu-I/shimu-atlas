@@ -27,7 +27,7 @@ export function LibraryToolbar(p: ToolbarProps) {
       aria-label={label}
       aria-pressed={p.view === v}
       onClick={() => p.onView(v)}
-      className={`flex size-10 items-center justify-center rounded-control ${p.view === v ? "bg-accent text-on-accent" : "text-fg hover:bg-surface-2"}`}
+      className={`flex size-10 items-center justify-center rounded-control ${p.view === v ? "bg-brand text-on-accent" : "text-fg hover:bg-surface-2"}`}
     >
       <Icon size={18} />
     </button>

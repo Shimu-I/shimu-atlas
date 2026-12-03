@@ -49,3 +49,8 @@
 - Toasts exist but nothing triggers them yet.
 - Global search currently covers pages and commands only; books and notes join when those exist.
 - No PWA manifest or service worker yet (Phase 7).
+
+## Owner feedback round
+- [x] Login screen removed (single-user; optional `ATLAS_AUTH_REQUIRED=true`)
+- [x] New Midnight Indigo theme with violet-to-blue gradients, refreshed icons and screenshots
+- [x] Fixed: `backend/models` was hidden by `.gitignore` so fresh clones failed
