@@ -69,14 +69,40 @@ def inspect_pdf(path: Path) -> PdfInfo:
 
 
 _JUNK_TITLE = re.compile(r"(\.(pdf|docx?|indd|tex|qxd)$)|^(microsoft word|untitled)", re.I)
+# Download-site prefixes that end up in file names and sometimes in embedded titles.
+_SITE_PREFIX = re.compile(
+    r"^\W*(oceanofpdf|z-?library|zlib|libgen|pdfdrive|ebook3000|vdoc)(\.(com|org|net|pub|is))?\W*",
+    re.I,
+)
+_TRAILING_YEAR = re.compile(r"\s*[\(\[]\s*(19|20)\d{2}\s*[\)\]]\s*$")
+
+
+def _strip_site(text: str) -> str:
+    return _SITE_PREFIX.sub("", text).strip()
+
+
+def title_author_from_filename(filename: str) -> tuple[str, str | None]:
+    """'Deep Learning - Ian Goodfellow (2016).pdf' -> ('Deep Learning', 'Ian Goodfellow').
+
+    The owner's convention is 'Title - Author'. If the part after the last ' - ' does not look
+    like a person's name (more than 6 words or contains digits), nothing is split and the whole
+    cleaned name stays as the title, so a wrong guess is never invented.
+    """
+    stem = re.sub(r"_+", " ", Path(filename).stem)
+    stem = _strip_site(re.sub(r"\s+", " ", stem).strip())
+    stem = _TRAILING_YEAR.sub("", stem).strip()
+    if " - " in stem:
+        title, author = (x.strip() for x in stem.rsplit(" - ", 1))
+        if title and author and len(author.split()) <= 6 and not re.search(r"\d", author):
+            return title[:300], author[:200]
+    return (stem or "Untitled")[:300], None
 
 
 def clean_title(meta_title: str | None, filename: str) -> str:
-    t = (meta_title or "").strip()
+    t = _strip_site((meta_title or "").strip())
     if len(t) >= 3 and not _JUNK_TITLE.search(t):
         return t[:300]
-    stem = re.sub(r"[_]+", " ", Path(filename).stem).strip()
-    return (stem or "Untitled")[:300]
+    return title_author_from_filename(filename)[0]
 
 
 def split_authors(raw: str | None) -> list[str]:
@@ -132,11 +158,16 @@ def save_upload(db: Session, settings: Settings, upload: UploadFile) -> Book:
 
         filename = (upload.filename or "book.pdf")[-255:]
         book = Book(title=clean_title(info.title, filename))
+        authors = split_authors(info.author)
+        if not authors and (not info.title or book.title == title_author_from_filename(filename)[0]):
+            # No author inside the PDF: fall back to the file name, only when the title came from it too.
+            guessed = title_author_from_filename(filename)[1]
+            authors = [guessed] if guessed else []
         db.add(book)
         db.flush()
         db.add(BookFile(book_id=book.id, sha256=sha, original_filename=filename, size_bytes=size,
                         page_count=info.page_count, stored_name=f"{sha}.pdf", cover_name=cover_name))
-        _set_authors(db, book, split_authors(info.author))
+        _set_authors(db, book, authors)
         db.commit()
         db.refresh(book)
         return book

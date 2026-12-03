@@ -209,3 +209,39 @@ def test_deleted_pdf_can_be_added_again(logged_in):
     first = upload(logged_in, data).json()
     logged_in.delete(f"/api/books/{first['id']}")
     assert upload(logged_in, data).status_code == 201
+
+
+def test_filename_title_author_split():
+    from backend.services.books import clean_title, title_author_from_filename as f
+
+    assert f("Deep Learning - Ian Goodfellow.pdf") == ("Deep Learning", "Ian Goodfellow")
+    assert f("The_Hundred-Page_Machine_Learning_Book_-_Andriy_Burkov.pdf") == (
+        "The Hundred-Page Machine Learning Book", "Andriy Burkov")
+    assert f("_OceanofPDF.com_Big_Trust_-_Shade_Zahrai.pdf") == ("Big Trust", "Shade Zahrai")
+    assert f("Deep Learning - Ian Goodfellow (2016).pdf") == ("Deep Learning", "Ian Goodfellow")
+    # Not name-like after the dash: do not invent an author.
+    assert f("Python - 3rd Edition 2020.pdf") == ("Python - 3rd Edition 2020", None)
+    assert f("notes.pdf") == ("notes", None)
+    assert clean_title("OceanofPDF.com Big Trust", "x.pdf") == "Big Trust"
+    assert clean_title("Real Embedded Title", "Other - Name.pdf") == "Real Embedded Title"
+
+
+def test_upload_without_metadata_uses_filename_for_title_and_author(logged_in):
+    r = logged_in.post(
+        "/api/books/upload",
+        files={"file": ("Deep Learning - Ian Goodfellow.pdf", make_pdf(title=None, author=None, marker="z"), "application/pdf")},
+    )
+    assert r.status_code == 201
+    body = r.json()
+    assert body["title"] == "Deep Learning"
+    assert [a if isinstance(a, str) else a.get("name") for a in body["authors"]] == ["Ian Goodfellow"]
+
+
+def test_embedded_author_wins_over_filename(logged_in):
+    r = logged_in.post(
+        "/api/books/upload",
+        files={"file": ("Title - Someone Else.pdf", make_pdf(title="Real Title", author="Real Author", marker="y"), "application/pdf")},
+    )
+    body = r.json()
+    assert body["title"] == "Real Title"
+    assert [a if isinstance(a, str) else a.get("name") for a in body["authors"]] == ["Real Author"]
