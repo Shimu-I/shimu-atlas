@@ -53,3 +53,7 @@
 - Login is now off by default: `require_user` returns an implicit `owner` user whose password hash can never verify, so nobody can sign in as it even if login is later enabled. `ATLAS_AUTH_REQUIRED=true` restores the old behaviour (all earlier auth tests still run with it on).
 - Theme: Midnight Indigo tokens, gradient helpers (`bg-brand`, `text-gradient`), glow background, regenerated icons and favicon. The contrast check now also covers both gradient button ends (white label); gradient end colours were tuned to pass.
 - Verified: 62 backend + 40 frontend tests, contrast check, production build, real-browser screenshots in both themes with no console errors and no password field.
+
+## File-name fallback
+- Owner's PDFs are named `Title - Author.pdf`. When the PDF has no embedded title or author, the title and author are now taken from the file name (site prefixes and a trailing `(Year)` removed). If the part after the last ` - ` does not look like a name, nothing is split, so no author is invented. Embedded metadata always wins.
+- Only the owner's `.pdf.txt` text extractions were available, so covers and embedded metadata of the real books are still untested.

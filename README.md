@@ -20,7 +20,7 @@ Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.m
 
 ## What works today
 
-- **Add books** by uploading PDFs (several at a time, or drag and drop). Atlas reads the title, author, page count and a cover from the file itself, and you can correct any detail afterwards.
+- **Add books** by uploading PDFs (several at a time, or drag and drop). Atlas reads the title, author, page count and a cover from the file itself, and you can correct any detail afterwards. If a PDF has no title inside it, Atlas reads file names written as `Title - Author.pdf` (and removes download-site prefixes such as `OceanofPDF.com`).
 - **No duplicate files:** every PDF is identified by its SHA-256 fingerprint, so adding the same file twice (even renamed) is refused with a link to the existing book.
 - **Safe uploads:** only real PDFs are accepted (checked by content, not file name); damaged, password-protected and oversized files are rejected with a clear reason, and nothing is left behind.
 - **Browse:** grid or list view, search by title or author, filter by reading status and category, sort, and paginate. Filters live in the address bar, so the back button works.
@@ -72,7 +72,7 @@ Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks y
 ## Tests
 
 ```bash
-source .venv/bin/activate && python -m pytest      # backend: 62 tests
+source .venv/bin/activate && python -m pytest      # backend: 65 tests
 cd frontend && npm test                          # frontend: 40 tests
 ```
 
