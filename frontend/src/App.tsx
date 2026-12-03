@@ -12,15 +12,15 @@ import { LibraryPage } from "./pages/Library";
 import { SettingsPage } from "./pages/Settings";
 import { Stub } from "./pages/Stub";
 
-type Auth = { state: "loading" } | { state: "setup" } | { state: "login" } | { state: "in"; username: string } | { state: "offline" };
+type Auth = { state: "loading" } | { state: "setup" } | { state: "login" } | { state: "in"; username: string; authRequired: boolean } | { state: "offline" };
 
 export default function App() {
   const [auth, setAuth] = useState<Auth>({ state: "loading" });
 
   const refresh = useCallback(async () => {
     try {
-      const me = await api<{ username: string }>("/api/auth/me");
-      setAuth({ state: "in", username: me.username });
+      const me = await api<{ username: string; auth_required?: boolean }>("/api/auth/me");
+      setAuth({ state: "in", username: me.username, authRequired: me.auth_required !== false });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         const s = await api<{ setup_required: boolean }>("/api/auth/status").catch(() => null);
@@ -54,11 +54,11 @@ export default function App() {
 
   return (
     <Routes>
-      <Route element={<AppShell username={auth.username} onSignOut={signOut} />}>
+      <Route element={<AppShell username={auth.authRequired ? auth.username : undefined} onSignOut={auth.authRequired ? signOut : undefined} />}>
         <Route index element={<Dashboard />} />
         <Route path="library" element={<LibraryPage />} />
         <Route path="library/:id" element={<BookDetailPage />} />
-        <Route path="settings" element={<SettingsPage onSignOut={signOut} />} />
+        <Route path="settings" element={<SettingsPage onSignOut={auth.authRequired ? signOut : undefined} />} />
         {NAV.filter((n) => !["/", "/library", "/settings"].includes(n.to)).map((n) => (
           <Route key={n.to} path={n.to.slice(1)} element={<Stub />} />
         ))}

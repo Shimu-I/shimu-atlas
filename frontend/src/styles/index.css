@@ -13,6 +13,7 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
   --color-accent-soft: var(--accent-soft);
   --color-accent-text: var(--accent-text);
   --color-on-accent: var(--on-accent);
@@ -34,7 +35,8 @@ html[data-theme="dark"] { color-scheme: dark; }
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--glow), var(--bg);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -56,3 +58,13 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 }
 html { -webkit-text-size-adjust: 100%; }
 button, a, select, input, textarea { touch-action: manipulation; }
+
+/* Gradient helpers. The text variant keeps a solid colour fallback. */
+@utility bg-brand { background-image: var(--grad-accent); }
+@utility text-gradient {
+  color: var(--heading);
+  background-image: var(--grad-heading);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}

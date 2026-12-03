@@ -35,15 +35,12 @@ tailscale serve status        # shows your address, like https://<laptop-name>.<
 > **Never run `tailscale funnel` for this app.** Serve stays inside your private tailnet; Funnel publishes to the whole internet.
 
 ### 4. Tell Atlas it is on HTTPS
-In `.env` on the laptop, set:
+Only if you turned the optional password on: set `ATLAS_COOKIE_SECURE=true` in `.env` and restart Atlas. With no password (the default) you can skip this step.
 
-```
-ATLAS_COOKIE_SECURE=true
-```
-then restart Atlas. This makes the login cookie HTTPS-only.
+> **No login means anyone on your Tailscale network can open Atlas.** That is only your own signed-in devices unless you share your tailnet. Never use `tailscale funnel`.
 
 ### 5. Open it on the phone
-Open the address from step 3 in the phone's browser and sign in with your Atlas account.
+Open the address from step 3 in the phone's browser (there is no login screen; Tailscale is what keeps it private).
 
 ### 6. Install it like an app
 - **Android (Chrome):** menu (⋮) → **Install app**. Or open *Settings → Use on your phone* in Atlas and tap **Install Shimu Atlas**.
@@ -64,10 +61,9 @@ Open the address from step 3 in the phone's browser and sign in with your Atlas 
 | "Cannot reach your Atlas server" | Laptop on and awake? Tailscale connected on both devices? Is `scripts/start.sh` running? Then tap Try again |
 | No Install option on Android | Must be the HTTPS address, not an IP. Settings → Use on your phone says whether the connection is secure |
 | iPhone has no Install button | Normal. Use Share → Add to Home Screen in Safari |
-| Signed out right away | `ATLAS_COOKIE_SECURE=true` only works over HTTPS; use the https:// address |
+| Asked to sign in | Only if `ATLAS_AUTH_REQUIRED=true` is set. With it on, `ATLAS_COOKIE_SECURE=true` only works over the https:// address |
 | Certificate or HTTPS error | Enable HTTPS certificates in the Tailscale admin console, then rerun the `tailscale serve` command |
 | Page looks old after an update | Fully close and reopen the app; it updates itself on the next online visit |
-| Locked out after wrong passwords | Wait 5 minutes or restart Atlas |
 
 ## What has been verified
 Automated tests and an emulated Pixel 7 and iPhone 14 (phone sizes, touch, installability check, offline behaviour, no Content-Security-Policy violations). **Not yet tried on a real phone with real Tailscale**, so please tell me what you see.

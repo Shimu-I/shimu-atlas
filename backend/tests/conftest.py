@@ -11,7 +11,12 @@ CREDS = {"username": "shimu", "password": "correct horse battery"}
 
 @pytest.fixture
 def settings(tmp_path) -> Settings:
-    return Settings(data_dir=tmp_path / "data", frontend_dist=tmp_path / "no-dist", _env_file=None)
+    return Settings(
+        data_dir=tmp_path / "data",
+        frontend_dist=tmp_path / "no-dist",
+        auth_required=True,
+        _env_file=None,
+    )
 
 
 @pytest.fixture

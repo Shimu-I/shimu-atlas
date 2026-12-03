@@ -19,6 +19,10 @@ class UserOut(BaseModel):
     username: str
 
 
+class MeOut(UserOut):
+    auth_required: bool
+
+
 def _set_cookie(request: Request, response: Response, token: str) -> None:
     settings = request.app.state.settings
     response.set_cookie(
@@ -33,9 +37,13 @@ def _set_cookie(request: Request, response: Response, token: str) -> None:
 
 
 @router.get("/status")
-def status(db: Session = Depends(get_db)) -> dict:
+def status(request: Request, db: Session = Depends(get_db)) -> dict:
     """Lets the UI decide between first-run setup and login."""
-    return {"setup_required": auth_service.user_count(db) == 0}
+    required = request.app.state.settings.auth_required
+    return {
+        "auth_required": required,
+        "setup_required": required and auth_service.user_count(db) == 0,
+    }
 
 
 @router.post("/setup", response_model=UserOut, status_code=201)
@@ -79,6 +87,10 @@ def logout(
     response.delete_cookie(COOKIE_NAME, path="/")
 
 
-@router.get("/me", response_model=UserOut)
-def me(user: User = Depends(require_user)) -> UserOut:
-    return UserOut(id=user.id, username=user.username)
+@router.get("/me", response_model=MeOut)
+def me(request: Request, user: User = Depends(require_user)) -> MeOut:
+    return MeOut(
+        id=user.id,
+        username=user.username,
+        auth_required=request.app.state.settings.auth_required,
+    )

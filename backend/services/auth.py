@@ -42,6 +42,21 @@ def create_user(db: Session, username: str, password: str) -> User:
     return user
 
 
+LOCAL_OWNER = "owner"
+
+
+def local_owner(db: Session) -> User:
+    """The implicit user when login is switched off. Its password hash is not a valid
+    hash, so nobody can ever sign in as it even if login is later switched on."""
+    user = db.exec(select(User).where(User.username == LOCAL_OWNER)).first()
+    if user is None:
+        user = User(username=LOCAL_OWNER, password_hash="!disabled")
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    return user
+
+
 def authenticate(db: Session, username: str, password: str) -> User | None:
     user = db.exec(select(User).where(User.username == username)).first()
     if user is None:

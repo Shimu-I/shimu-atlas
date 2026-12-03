@@ -10,7 +10,7 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design: [docs/DESIGN
 
 ## Look and feel
 
-The interface uses the **Cherry Blossom** palette (Raisin Black, Silver Pink, Desert Sand, New York Pink, Deep Puce) with DM Serif Display headings and DM Sans for the interface; book reading uses Source Serif 4. There is a light and a dark theme, and every text and background pairing is checked against WCAG AA (`npm run check:contrast`).
+The interface uses the **Midnight Indigo** palette: a deep indigo base with violet-to-blue gradient accents (buttons, headings, icons, soft background glow). DM Serif Display is used for headings and DM Sans for the interface; book reading uses Source Serif 4. There is a light and a dark theme, and every text and background pairing is checked against WCAG AA (`npm run check:contrast`).
 
 | Light | Dark |
 |-------|------|
@@ -25,7 +25,8 @@ Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.m
 - **Safe uploads:** only real PDFs are accepted (checked by content, not file name); damaged, password-protected and oversized files are rejected with a clear reason, and nothing is left behind.
 - **Browse:** grid or list view, search by title or author, filter by reading status and category, sort, and paginate. Filters live in the address bar, so the back button works.
 - **Book page:** edit all details, set your reading status and rating, open the PDF, or delete the book (with confirmation). A book is only ever marked *Completed* by you.
-- **Private:** PDFs and covers are served only to a signed-in user. They are never exposed as public files.
+- **No login screen:** Atlas is a single-user app on your own machine, so it opens straight to Home. It listens on `127.0.0.1` only, and phone access goes through your private Tailscale network. If you ever want a password, set `ATLAS_AUTH_REQUIRED=true` in `.env`.
+- **Private:** PDFs are never exposed as public files, and nothing is stored in Git.
 
 | Library | Book page |
 |---------|-----------|
@@ -62,18 +63,17 @@ npm run check:contrast # WCAG contrast check for the design tokens
 npm run build
 ```
 
-Run the backend first (above), then the frontend. On first visit you create the owner account.
+Run the backend first (above), then the frontend.
 
-## First run
+## Optional password
 
-`GET /api/auth/status` returns `{"setup_required": true}` until the owner account exists.
-Create it once with `POST /api/auth/setup` (username 3+ chars, password 10+ chars); after that, `/api/auth/setup` is closed.
+Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks you to create the owner account (username 3+ chars, password 10+ chars) and later visits ask you to sign in.
 
 ## Tests
 
 ```bash
-source .venv/bin/activate && python -m pytest      # backend: 60 tests
-cd frontend && npm test                          # frontend: 39 tests
+source .venv/bin/activate && python -m pytest      # backend: 62 tests
+cd frontend && npm test                          # frontend: 40 tests
 ```
 
 ## Your data and backups

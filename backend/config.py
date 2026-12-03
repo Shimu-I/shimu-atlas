@@ -11,6 +11,8 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
     database_url: str | None = None
+    # Single-user, private-network app: no login by default. Set true to require a password.
+    auth_required: bool = False
     session_days: int = 30
     cookie_secure: bool = False
     login_max_failures: int = 5

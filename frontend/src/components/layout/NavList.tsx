@@ -19,7 +19,7 @@ export function NavList({ labels, onNavigate }: { labels: "always" | "wide" | "n
                   title={label}
                   className={({ isActive }) =>
                     `flex min-h-10 items-center gap-3 rounded-control px-3 text-sm ${
-                      isActive ? "bg-surface font-medium text-accent-text shadow-[inset_2px_0_0_var(--accent)]" : "text-fg hover:bg-surface-2"
+                      isActive ? "bg-surface-2 font-medium text-accent-text shadow-[inset_3px_0_0_var(--accent)]" : "text-fg hover:bg-surface-2"
                     }`}
                 >
                   <Icon aria-hidden size={18} className="shrink-0" />

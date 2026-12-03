@@ -7,7 +7,7 @@ import { useInstall } from "../lib/install";
 
 interface Health { status: string; version: string; database: string; ai: string }
 
-export function SettingsPage({ onSignOut }: { onSignOut: () => void }) {
+export function SettingsPage({ onSignOut }: { onSignOut?: () => void }) {
   const { theme, toggle } = useTheme();
   const phone = useInstall();
   const [health, setHealth] = useState<Health | "error" | null>(null);
@@ -53,9 +53,11 @@ export function SettingsPage({ onSignOut }: { onSignOut: () => void }) {
           </>)}
         </dl>
       </Section>
-      <Section title="Account">
-        <Button variant="danger" onClick={onSignOut}>Sign out</Button>
-      </Section>
+      {onSignOut && (
+        <Section title="Account">
+          <Button variant="danger" onClick={onSignOut}>Sign out</Button>
+        </Section>
+      )}
     </>
   );
 }

@@ -1,3 +1,21 @@
+> **Update:** the palette was changed from Cherry Blossom (pink/red) to **Midnight Indigo** at the owner's request. The tokens in `frontend/src/styles/tokens.css` are the source of truth; the table below describes the new palette. Older sections that mention pink swatches are historical.
+
+## Midnight Indigo palette
+
+| Role | Dark | Light |
+|------|------|-------|
+| Page | `#0f1226` | `#f6f5ff` |
+| Sidebar | `#0b0d1e` | `#ebe8ff` |
+| Card | `#171a36` | `#ffffff` |
+| Raised | `#21254c` | `#efedff` |
+| Text | `#e8e6fa` | `#14122b` |
+| Muted text | `#aeaad6` | `#504d78` |
+| Accent text / links | `#b4a8ff` | `#4b30c4` |
+| Primary button gradient | `#6d4aff` to `#3f6fe8` with white label | same |
+| Headings | gradient `#d4cdff` to `#9fd0ff` | gradient `#3b25a8` to `#2f5fd0` |
+
+The page also has a soft violet and blue radial glow behind the content. The button gradient was darkened slightly from the originally proposed `#7c5cff` to `#4f9cff` so that the white label passes WCAG AA contrast on both ends; `npm run check:contrast` enforces this in both themes.
+
 # Design System — "Cherry Blossom"
 
 Tokens live in `frontend/src/styles/tokens.css`. `npm run check:contrast` verifies every pairing below against WCAG AA in both themes.

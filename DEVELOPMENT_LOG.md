@@ -47,3 +47,9 @@
 - Verification: 60 backend + 39 frontend tests; emulated Pixel 7 and iPhone 14 against the production server (installability reported clean by Chrome, offline behaviour, Cache Storage holds 0 entries under /api, no CSP violations or console errors, no overflow). Not tested on a real device or real Tailscale.
 - A test script initially re-applied the light theme on every page load and made the dark screenshot look light; fixed the script and re-verified dark mode properly.
 - Housekeeping: stopped tracking `tsconfig.tsbuildinfo`.
+
+## No login, indigo theme (owner feedback)
+- First real run on the owner's machine found two things my workspace had hidden: `.gitignore` rule `models/` also ignored `backend/models`, so a fresh clone could not start (fixed in PR #6, rule anchored to `/models/`); and the pink/red theme was disliked.
+- Login is now off by default: `require_user` returns an implicit `owner` user whose password hash can never verify, so nobody can sign in as it even if login is later enabled. `ATLAS_AUTH_REQUIRED=true` restores the old behaviour (all earlier auth tests still run with it on).
+- Theme: Midnight Indigo tokens, gradient helpers (`bg-brand`, `text-gradient`), glow background, regenerated icons and favicon. The contrast check now also covers both gradient button ends (white label); gradient end colours were tuned to pass.
+- Verified: 62 backend + 40 frontend tests, contrast check, production build, real-browser screenshots in both themes with no console errors and no password field.
