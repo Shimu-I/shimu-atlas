@@ -189,3 +189,41 @@ def get_file(book_id: int, request: Request, db: Session = Depends(get_db)):
 @router.get("/categories")
 def categories(db: Session = Depends(get_db)) -> list[dict]:
     return [{"name": n, "count": c} for n, c in svc.list_categories(db)]
+
+
+class ProgressOut(BaseModel):
+    page: int
+    revision: int
+    page_count: int
+    updated_at: datetime
+
+
+class ProgressIn(BaseModel):
+    page: int = Field(ge=1)
+    revision: int = Field(ge=0, description="Last revision this device saw; 0 if it has none")
+
+
+def _progress_out(db: Session, book_id: int, row) -> ProgressOut:
+    f = svc.files_for(db, [book_id]).get(book_id)
+    return ProgressOut(page=row.page, revision=row.revision,
+                       page_count=f.page_count if f else row.page, updated_at=row.updated_at)
+
+
+@router.get("/books/{book_id}/progress", response_model=ProgressOut | None)
+def get_progress(book_id: int, db: Session = Depends(get_db)):
+    _get_or_404(db, book_id)
+    row = svc.get_progress(db, book_id)
+    return _progress_out(db, book_id, row) if row else None
+
+
+@router.put("/books/{book_id}/progress", response_model=ProgressOut)
+def put_progress(book_id: int, body: ProgressIn, db: Session = Depends(get_db)):
+    book = _get_or_404(db, book_id)
+    try:
+        row = svc.save_progress(db, book, body.page, body.revision)
+    except svc.ProgressConflict as e:
+        out = _progress_out(db, book_id, e.current)
+        return JSONResponse(status_code=409, content={"detail": str(e), "current": out.model_dump(mode="json")})
+    except svc.LibraryError as e:
+        raise HTTPException(422, str(e)) from e
+    return _progress_out(db, book_id, row)

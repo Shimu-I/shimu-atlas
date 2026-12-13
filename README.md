@@ -5,7 +5,7 @@
 A local-first personal library, PDF reader, notes system and (later) AI research assistant.
 Single user, runs on your own machine, no paid APIs. Personal data (`data/`, PDFs, databases, `.env`) is git-ignored.
 
-**Status:** Phase 1c+ — your library works and installs on your phone. The built-in PDF reader with page tracking is the next step (1d).
+**Status:** Phase 1d — you can read your books inside Atlas and it remembers your page on every device. Dashboard with real data is next (1e).
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Recommendation design: [docs/RECOMMENDATION_DESIGN.md](docs/RECOMMENDATION_DESIGN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
 
 ## Look and feel
@@ -36,7 +36,11 @@ Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.m
 
 - **On your phone:** the backend serves the app itself, and it installs like a native app (Android and iPhone). Reached privately through Tailscale over HTTPS. See [docs/PHONE_ACCESS.md](docs/PHONE_ACCESS.md).
 
-Not built yet: the reader and reading-progress sync (1d), a live dashboard (1e), and the career filter (careers arrive in Phase 4).
+- **Built-in reader:** open any book with *Start reading* / *Continue reading*. Page by page, zoom, fit to width, jump to a page, arrow keys on a keyboard, big buttons on a phone. Your page is saved automatically and the book moves to *Currently reading* the first time you read it (it is never marked *Completed* for you). If you read on your phone and later open the laptop, Atlas never overwrites the newer page: it asks whether to jump to it.
+
+![Reader](docs/screenshots/reader.png)
+
+Not built yet: bookmarks, text selection and highlights, and reading time (next, 1d-2), a live dashboard (1e), and the career filter (careers arrive in Phase 4).
 
 ## Setup (Ubuntu)
 
@@ -72,8 +76,8 @@ Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks y
 ## Tests
 
 ```bash
-source .venv/bin/activate && python -m pytest      # backend: 65 tests
-cd frontend && npm test                          # frontend: 40 tests
+source .venv/bin/activate && python -m pytest      # backend: 70 tests
+cd frontend && npm test                          # frontend: 44 tests
 ```
 
 ## Your data and backups

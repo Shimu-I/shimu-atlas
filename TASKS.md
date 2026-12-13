@@ -54,3 +54,10 @@
 - [x] Login screen removed (single-user; optional `ATLAS_AUTH_REQUIRED=true`)
 - [x] New Midnight Indigo theme with violet-to-blue gradients, refreshed icons and screenshots
 - [x] Fixed: `backend/models` was hidden by `.gitignore` so fresh clones failed
+
+## Phase 1d: Reader
+- [x] Reading progress API with revisions (stale device gets 409 instead of overwriting), migration 0003
+- [x] Reader page (pdf.js 6): page, zoom, fit width, jump, keyboard, phone layout; saves page, resumes on reopen
+- [x] Start/Continue reading button on the book page; first read moves book to Currently reading
+- [ ] 1d-2: bookmarks, text layer (select/copy), active reading time sessions
+- [ ] Tried by you with real books on laptop and phone

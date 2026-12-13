@@ -57,3 +57,11 @@
 ## File-name fallback
 - Owner's PDFs are named `Title - Author.pdf`. When the PDF has no embedded title or author, the title and author are now taken from the file name (site prefixes and a trailing `(Year)` removed). If the part after the last ` - ` does not look like a name, nothing is split, so no author is invented. Embedded metadata always wins.
 - Only the owner's `.pdf.txt` text extractions were available, so covers and embedded metadata of the real books are still untested.
+
+## 1d reader (part 1)
+- Progress is one row per book with a `revision`. The client sends the last revision it saw; a mismatch returns 409 with the current state, so a phone that was offline cannot overwrite newer laptop progress. The reader shows "Go to page N / Stay here" instead of jumping unexpectedly.
+- Saving is debounced (0.8 s after the page stops changing) and flushed with `keepalive` when the tab is hidden or closed. If the network is down the page is kept and retried on the next change.
+- Reading never sets *Completed*. First save moves *Not started* to *Reading* and logs a status event; other statuses are left alone.
+- pdf.js 6.5 (latest) is bundled; its worker is served from /assets as a module and works under the strict CSP. Pages are drawn on a canvas capped at 2x pixel density.
+- Real-browser check (desktop and 390px phone, production build, 12-page test PDF): text drawn, arrow keys, jump to page, progress saved and resumed after reload, conflict banner and jump, zoom, no horizontal overflow, all tap targets at least 44px, no console errors apart from the expected 409.
+- Not done on purpose: text selection layer, bookmarks, reading-time sessions, pdf.js CJK character maps (rare scripts may render with fallback fonts). Real books not yet tried.

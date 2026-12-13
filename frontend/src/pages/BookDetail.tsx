@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { ExternalLink, Trash2 } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { BookOpen, ExternalLink, Trash2 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
+import { getProgress, type Progress } from "../lib/progress";
 import { DIFFICULTIES, STATUSES, formatBytes, type Book, type CategoryCount } from "../lib/books";
 import { PageHeader, Section } from "../components/ui/PageHeader";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -48,6 +49,7 @@ export function BookDetailPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [progress, setProgress] = useState<Progress | null>(null);
 
   const load = useCallback(() => {
     setLoadError(null);
@@ -56,6 +58,7 @@ export function BookDetailPage() {
       .catch((e) => setLoadError({ status: e instanceof ApiError ? e.status : 0, message: e instanceof Error ? e.message : "Could not load this book" }));
   }, [id]);
   useEffect(load, [load]);
+  useEffect(() => { getProgress(Number(id)).then(setProgress).catch(() => setProgress(null)); }, [id]);
   useEffect(() => { api<CategoryCount[]>("/api/categories").then(setCategories).catch(() => {}); }, []);
 
   if (loadError) {
@@ -119,12 +122,18 @@ export function BookDetailPage() {
             </dl>
           ) : <p className="mt-4 text-sm text-muted">No PDF stored.</p>}
           {book.pdf && (
+            <Link to={`/read/${book.id}`}
+              className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-3.5 text-sm font-medium text-on-accent hover:brightness-110">
+              <BookOpen aria-hidden size={16} />
+              {progress ? `Continue reading (page ${progress.page} of ${book.pdf.page_count})` : "Start reading"}
+            </Link>
+          )}
+          {book.pdf && (
             <a href={`/api/books/${book.id}/file`} target="_blank" rel="noreferrer"
-              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-control border border-line-strong bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">
+              className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-control border border-line-strong bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">
               <ExternalLink aria-hidden size={16} />Open PDF
             </a>
           )}
-          <p className="mt-3 text-xs text-muted">The built-in reader with page tracking arrives in the next step.</p>
         </aside>
 
         <form onSubmit={save} aria-label="Book details">
