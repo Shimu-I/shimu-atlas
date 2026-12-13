@@ -77,3 +77,15 @@ class StatusEvent(SQLModel, table=True):
     old_status: str | None = Field(default=None, max_length=20)
     new_status: str = Field(max_length=20)
     occurred_at: NaiveDatetime = Field(default_factory=utcnow)
+
+
+class ReadingProgress(SQLModel, table=True):
+    """Where the owner is in a book. One row per book; `revision` makes syncing between devices safe:
+    a device that saved from an old revision is refused instead of overwriting newer progress."""
+
+    __tablename__ = "reading_progress"
+
+    book_id: int = Field(foreign_key="books.id", primary_key=True)
+    page: int = Field(ge=1)
+    revision: int = 1
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)

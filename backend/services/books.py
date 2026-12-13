@@ -12,7 +12,15 @@ from sqlmodel import Session, select
 
 from backend.config import Settings
 from backend.models.auth import utcnow
-from backend.models.library import Author, Book, BookAuthor, BookFile, Category, StatusEvent
+from backend.models.library import (
+    Author,
+    Book,
+    BookAuthor,
+    BookFile,
+    Category,
+    ReadingProgress,
+    StatusEvent,
+)
 
 CHUNK = 1024 * 1024
 COVER_WIDTH_PX = 360
@@ -313,6 +321,8 @@ def delete_book(db: Session, settings: Settings, book: Book) -> None:
         db.delete(f)
     for ev in db.exec(select(StatusEvent).where(StatusEvent.book_id == book.id)).all():
         db.delete(ev)
+    for rp in db.exec(select(ReadingProgress).where(ReadingProgress.book_id == book.id)).all():
+        db.delete(rp)
     for link in db.exec(select(BookAuthor).where(BookAuthor.book_id == book.id)).all():
         db.delete(link)
     db.flush()
@@ -327,3 +337,50 @@ def delete_book(db: Session, settings: Settings, book: Book) -> None:
     for c in db.exec(select(Category).where(~Category.id.in_(select(Book.category_id).where(Book.category_id.is_not(None))))).all():
         db.delete(c)
     db.commit()
+
+
+# ---------------------------------------------------------------- reading progress
+
+class ProgressConflict(LibraryError):
+    """Another device saved newer progress; carries the current state."""
+
+    def __init__(self, current: ReadingProgress):
+        super().__init__("Your progress was updated on another device.")
+        self.current = current
+
+
+class PageOutOfRange(LibraryError):
+    pass
+
+
+def get_progress(db: Session, book_id: int) -> ReadingProgress | None:
+    return db.get(ReadingProgress, book_id)
+
+
+def save_progress(db: Session, book: Book, page: int, revision: int) -> ReadingProgress:
+    """Record the page the owner is on. `revision` is the last revision this device saw (0 if none)."""
+    f = db.exec(select(BookFile).where(BookFile.book_id == book.id)).first()
+    if f is None:
+        raise LibraryError("This book has no PDF to read.")
+    if not 1 <= page <= f.page_count:
+        raise PageOutOfRange(f"Page must be between 1 and {f.page_count}.")
+    row = db.get(ReadingProgress, book.id)
+    if row is None:
+        row = ReadingProgress(book_id=book.id, page=page, revision=1)
+    else:
+        if revision != row.revision:
+            raise ProgressConflict(row)
+        row.page = page
+        row.revision += 1
+        row.updated_at = utcnow()
+    db.add(row)
+    # Starting to read moves a book out of "not started". It never marks a book completed.
+    if book.reading_status == "not_started":
+        db.add(StatusEvent(event_id=str(uuid.uuid4()), book_id=book.id,
+                           old_status="not_started", new_status="reading"))
+        book.reading_status = "reading"
+        book.updated_at = utcnow()
+        db.add(book)
+    db.commit()
+    db.refresh(row)
+    return row

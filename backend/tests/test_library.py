@@ -245,3 +245,54 @@ def test_embedded_author_wins_over_filename(logged_in):
     body = r.json()
     assert body["title"] == "Real Title"
     assert [a if isinstance(a, str) else a.get("name") for a in body["authors"]] == ["Real Author"]
+
+
+def _upload(c, pages=5, marker="p"):
+    r = c.post("/api/books/upload", files={"file": ("b.pdf", make_pdf(pages=pages, marker=marker), "application/pdf")})
+    assert r.status_code == 201
+    return r.json()["id"]
+
+
+def test_progress_starts_empty_then_saves_and_marks_reading(logged_in):
+    bid = _upload(logged_in)
+    assert logged_in.get(f"/api/books/{bid}/progress").json() is None
+    r = logged_in.put(f"/api/books/{bid}/progress", json={"page": 3, "revision": 0})
+    assert r.status_code == 200
+    assert r.json()["page"] == 3 and r.json()["revision"] == 1 and r.json()["page_count"] == 5
+    assert logged_in.get(f"/api/books/{bid}").json()["reading_status"] == "reading"
+    with Session(logged_in.app.state.engine) as db:
+        evs = db.exec(select(StatusEvent).where(StatusEvent.book_id == bid)).all()
+    assert [(e.old_status, e.new_status) for e in evs] == [("not_started", "reading")]
+
+
+def test_progress_never_completes_a_book_and_keeps_other_statuses(logged_in):
+    bid = _upload(logged_in)
+    logged_in.patch(f"/api/books/{bid}", json={"reading_status": "paused"})
+    logged_in.put(f"/api/books/{bid}/progress", json={"page": 5, "revision": 0})
+    assert logged_in.get(f"/api/books/{bid}").json()["reading_status"] == "paused"
+
+
+def test_stale_device_cannot_overwrite_newer_progress(logged_in):
+    bid = _upload(logged_in)
+    logged_in.put(f"/api/books/{bid}/progress", json={"page": 2, "revision": 0})        # phone -> rev 1
+    logged_in.put(f"/api/books/{bid}/progress", json={"page": 4, "revision": 1})        # phone -> rev 2
+    stale = logged_in.put(f"/api/books/{bid}/progress", json={"page": 1, "revision": 1})  # laptop, old rev
+    assert stale.status_code == 409
+    assert stale.json()["current"]["page"] == 4 and stale.json()["current"]["revision"] == 2
+    assert logged_in.get(f"/api/books/{bid}/progress").json()["page"] == 4
+
+
+def test_progress_page_must_exist(logged_in):
+    bid = _upload(logged_in, pages=3)
+    assert logged_in.put(f"/api/books/{bid}/progress", json={"page": 4, "revision": 0}).status_code == 422
+    assert logged_in.put(f"/api/books/{bid}/progress", json={"page": 0, "revision": 0}).status_code == 422
+    assert logged_in.put("/api/books/999/progress", json={"page": 1, "revision": 0}).status_code == 404
+
+
+def test_deleting_a_book_removes_its_progress(logged_in):
+    from backend.models.library import ReadingProgress
+    bid = _upload(logged_in)
+    logged_in.put(f"/api/books/{bid}/progress", json={"page": 2, "revision": 0})
+    assert logged_in.delete(f"/api/books/{bid}").status_code in (200, 204)
+    with Session(logged_in.app.state.engine) as db:
+        assert db.exec(select(ReadingProgress)).all() == []

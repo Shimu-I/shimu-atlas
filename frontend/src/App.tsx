@@ -10,6 +10,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { BookDetailPage } from "./pages/BookDetail";
 import { LibraryPage } from "./pages/Library";
 import { SettingsPage } from "./pages/Settings";
+import { ReaderPage } from "./pages/Reader";
 import { Stub } from "./pages/Stub";
 
 type Auth = { state: "loading" } | { state: "setup" } | { state: "login" } | { state: "in"; username: string; authRequired: boolean } | { state: "offline" };
@@ -54,6 +55,7 @@ export default function App() {
 
   return (
     <Routes>
+      <Route path="read/:id" element={<ReaderPage />} />
       <Route element={<AppShell username={auth.authRequired ? auth.username : undefined} onSignOut={auth.authRequired ? signOut : undefined} />}>
         <Route index element={<Dashboard />} />
         <Route path="library" element={<LibraryPage />} />
