@@ -65,3 +65,12 @@
 - pdf.js 6.5 (latest) is bundled; its worker is served from /assets as a module and works under the strict CSP. Pages are drawn on a canvas capped at 2x pixel density.
 - Real-browser check (desktop and 390px phone, production build, 12-page test PDF): text drawn, arrow keys, jump to page, progress saved and resumed after reload, conflict banner and jump, zoom, no horizontal overflow, all tap targets at least 44px, no console errors apart from the expected 409.
 - Not done on purpose: text selection layer, bookmarks, reading-time sessions, pdf.js CJK character maps (rare scripts may render with fallback fonts). Real books not yet tried.
+
+## PostgreSQL (owner's choice)
+- I first recommended staying on SQLite for a one-user app. The owner asked for a strong, full database, so Atlas moved to PostgreSQL 18 with pgvector in Docker (published image `pgvector/pgvector:pg18`, mounted at `/var/lib/postgresql` as the PostgreSQL 18 images expect, data in a named volume so it is safe on the owner's Windows-formatted project disk). Port 5433 on 127.0.0.1 to avoid clashing with a system PostgreSQL.
+- Code changes were small: engine per dialect (`pool_pre_ping` for PostgreSQL), Alembic batch mode only for SQLite, case-insensitive search via `ilike` (PostgreSQL `LIKE` is case-sensitive), `psycopg 3` driver, `postgresql://` URLs rewritten to `postgresql+psycopg://`.
+- Test suite runs on both: `ATLAS_TEST_DATABASE_URL=postgresql://... pytest` wipes that database per test. 74 pass on SQLite; 73 pass + 1 SQLite-only skipped on PostgreSQL 16.
+- New tests found a real bug (present on SQLite too): two simultaneous uploads of the same file made the loser return 500 and delete the winner's stored PDF. The unique SHA-256 constraint now yields a clean 409 and files are never deleted by the loser.
+- Backup drill findings, all fixed: restore exit code non-zero on a harmless warning aborted the file restore (now judged by row counts); two backups within one second overwrote each other (now staged and uniquely named); a backup could succeed with PDFs missing (now refused).
+- First-run UX: `scripts/start.sh` writes a random database password into `.env` (git-ignored).
+- Not verified: the Docker image and compose on the owner's laptop; PostgreSQL 18 and pgvector themselves.

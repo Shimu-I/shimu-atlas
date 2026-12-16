@@ -8,6 +8,7 @@ from pathlib import Path
 import pymupdf
 from fastapi import UploadFile
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from backend.config import Settings
@@ -179,6 +180,18 @@ def save_upload(db: Session, settings: Settings, upload: UploadFile) -> Book:
         db.commit()
         db.refresh(book)
         return book
+    except IntegrityError:
+        db.rollback()
+        # Two uploads of the same file at once: the database's unique fingerprint lets exactly one win.
+        # The files on disk belong to the winner, so they must not be deleted here.
+        winner = db.exec(select(BookFile).where(BookFile.sha256 == sha)).first() if "sha" in locals() else None
+        if winner:
+            book = db.get(Book, winner.book_id)
+            raise DuplicateBook(winner.book_id, book.title if book else "an existing book") from None
+        for p in (final, cover_path):
+            if p is not None:
+                p.unlink(missing_ok=True)
+        raise
     except Exception:
         db.rollback()
         # A failed add must not leave orphan files behind.
@@ -236,8 +249,8 @@ def list_books(db: Session, *, q: str | None, status: str | None, category: str 
     if q and q.strip():
         like = _like(q.strip())
         by_author = (select(BookAuthor.book_id).join(Author, Author.id == BookAuthor.author_id)
-                     .where(Author.name.like(like, escape="\\")))
-        stmt = stmt.where(or_(Book.title.like(like, escape="\\"), Book.id.in_(by_author)))
+                     .where(Author.name.ilike(like, escape="\\")))
+        stmt = stmt.where(or_(Book.title.ilike(like, escape="\\"), Book.id.in_(by_author)))
     if status:
         stmt = stmt.where(Book.reading_status == status)
     if category:

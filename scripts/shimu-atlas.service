@@ -7,7 +7,8 @@
 # Assumes the project is in ~/shimu-atlas.
 [Unit]
 Description=Shimu Atlas
-After=network.target
+After=network.target docker.service
+Wants=docker.service
 
 [Service]
 WorkingDirectory=%h/shimu-atlas

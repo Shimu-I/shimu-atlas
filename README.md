@@ -6,7 +6,7 @@ A local-first personal library, PDF reader, notes system and (later) AI research
 Single user, runs on your own machine, no paid APIs. Personal data (`data/`, PDFs, databases, `.env`) is git-ignored.
 
 **Status:** Phase 1d — you can read your books inside Atlas and it remembers your page on every device. Dashboard with real data is next (1e).
-Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Recommendation design: [docs/RECOMMENDATION_DESIGN.md](docs/RECOMMENDATION_DESIGN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
+Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Database: [docs/DATABASE.md](docs/DATABASE.md). Design: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Recommendation design: [docs/RECOMMENDATION_DESIGN.md](docs/RECOMMENDATION_DESIGN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
 
 ## Look and feel
 
@@ -44,15 +44,15 @@ Not built yet: bookmarks, text selection and highlights, and reading time (next,
 
 ## Setup (Ubuntu)
 
+You need Python, Node.js and **Docker** (for the PostgreSQL database; install steps in [docs/DATABASE.md](docs/DATABASE.md)).
+
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env          # adjust if needed
-alembic upgrade head          # creates data/database/atlas.db
-uvicorn backend.main:app --host 127.0.0.1 --port 8000
+bash scripts/start.sh
 ```
 
-Or, in one step (builds the app if needed, migrates, serves everything on one port): `scripts/start.sh`.
+`scripts/start.sh` does everything: on the first run it creates `.env` with a random database password, starts PostgreSQL in Docker, builds the app, applies database migrations, and serves Atlas on one port.
 
 Open http://127.0.0.1:8000/api/health, or http://127.0.0.1:8000/docs for the API explorer.
 The server binds to `127.0.0.1` only. Remote access will go through Tailscale (Phase 7).
@@ -76,13 +76,13 @@ Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks y
 ## Tests
 
 ```bash
-source .venv/bin/activate && python -m pytest      # backend: 70 tests
+source .venv/bin/activate && python -m pytest      # backend: 74 tests (SQLite, no Docker needed)
 cd frontend && npm test                          # frontend: 44 tests
 ```
 
 ## Your data and backups
 
-Everything personal lives in `data/` (git-ignored): `data/database/atlas.db`, the stored PDFs in `data/books/` (named by fingerprint) and covers in `data/covers/`. Back up the whole folder. Deleting a book in the app deletes its stored copy, so keep your originals elsewhere too. Restore and automatic backups arrive in Phase 7.
+Your database is **PostgreSQL** (in a Docker volume). Your PDFs live in `data/books/` (named by fingerprint) and covers in `data/covers/`, both git-ignored. Run `scripts/backup.sh` to save everything into `data/backups/` (database dump + PDFs + checksums, keeps the newest 14), and `scripts/restore.sh <folder>` to bring it back. Copy `data/backups/` to an external disk too. Deleting a book in the app deletes its stored copy, so keep your originals elsewhere. Details: [docs/DATABASE.md](docs/DATABASE.md).
 
 ## Troubleshooting
 
@@ -92,4 +92,4 @@ Everything personal lives in `data/` (git-ignored): `data/database/atlas.db`, th
 
 - **`No module named 'backend'`** — run commands from the repository root.
 - **Locked out by login rate limit** — wait 5 minutes (configurable via `ATLAS_LOGIN_*`) or restart the server.
-- **Database location** — `data/database/atlas.db` unless `ATLAS_DATABASE_URL` is set.
+- **Database problems** — see the troubleshooting table in [docs/DATABASE.md](docs/DATABASE.md).
