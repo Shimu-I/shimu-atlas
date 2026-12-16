@@ -55,6 +55,13 @@
 - [x] New Midnight Indigo theme with violet-to-blue gradients, refreshed icons and screenshots
 - [x] Fixed: `backend/models` was hidden by `.gitignore` so fresh clones failed
 
+## Database: PostgreSQL
+- [x] Switched to PostgreSQL 18 + pgvector in Docker (owner's choice); SQLite kept for fast tests
+- [x] Engine, migrations, case-insensitive search made database-neutral; full suite passes on real PostgreSQL 16
+- [x] Fixed a real bug found by the new tests: two simultaneous uploads of the same file could delete the stored PDF
+- [x] `scripts/backup.sh` / `restore.sh` with checksums, missing-file check and verified restore drill
+- [ ] Tried by you: Docker install, `scripts/start.sh` first run, a backup and a restore
+
 ## Phase 1d: Reader
 - [x] Reading progress API with revisions (stale device gets 409 instead of overwriting), migration 0003
 - [x] Reader page (pdf.js 6): page, zoom, fit width, jump, keyboard, phone layout; saves page, resumes on reopen

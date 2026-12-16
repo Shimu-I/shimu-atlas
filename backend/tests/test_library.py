@@ -296,3 +296,31 @@ def test_deleting_a_book_removes_its_progress(logged_in):
     assert logged_in.delete(f"/api/books/{bid}").status_code in (200, 204)
     with Session(logged_in.app.state.engine) as db:
         assert db.exec(select(ReadingProgress)).all() == []
+
+
+def test_search_ignores_case_and_matches_authors(logged_in):
+    logged_in.post("/api/books/upload", files={"file": ("x.pdf", make_pdf(title="Deep Learning", author="Ian Goodfellow", marker="s1"), "application/pdf")})
+    logged_in.post("/api/books/upload", files={"file": ("y.pdf", make_pdf(title="Other Book", author="Someone", marker="s2"), "application/pdf")})
+    titles = lambda q: [b["title"] for b in logged_in.get("/api/books", params={"q": q}).json()["items"]]  # noqa: E731
+    assert titles("DEEP") == ["Deep Learning"]
+    assert titles("goodFELLOW") == ["Deep Learning"]
+    assert titles("100%") == []          # % is literal, not a wildcard
+
+
+def test_same_file_uploaded_twice_at_once_is_stored_once(logged_in):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from backend.models.library import BookFile
+
+    data = make_pdf(title="Race", author="A", marker="race")
+
+    def up(_):
+        return logged_in.post("/api/books/upload", files={"file": ("race.pdf", data, "application/pdf")}).status_code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        codes = sorted(pool.map(up, range(4)))
+    assert codes.count(201) == 1 and set(codes) <= {201, 409}
+    with Session(logged_in.app.state.engine) as db:
+        assert len(db.exec(select(BookFile)).all()) == 1
+    stored = list((logged_in.app.state.settings.books_dir).glob("*.pdf"))
+    assert len(stored) == 1
