@@ -18,8 +18,10 @@ from backend.models.library import (
     Book,
     BookAuthor,
     BookFile,
+    Bookmark,
     Category,
     ReadingProgress,
+    ReadingSession,
     StatusEvent,
 )
 
@@ -336,6 +338,9 @@ def delete_book(db: Session, settings: Settings, book: Book) -> None:
         db.delete(ev)
     for rp in db.exec(select(ReadingProgress).where(ReadingProgress.book_id == book.id)).all():
         db.delete(rp)
+    for model in (Bookmark, ReadingSession):
+        for row in db.exec(select(model).where(model.book_id == book.id)).all():
+            db.delete(row)
     for link in db.exec(select(BookAuthor).where(BookAuthor.book_id == book.id)).all():
         db.delete(link)
     db.flush()
@@ -397,3 +402,97 @@ def save_progress(db: Session, book: Book, page: int, revision: int) -> ReadingP
     db.commit()
     db.refresh(row)
     return row
+
+
+# ---------------------------------------------------------------- bookmarks
+
+def _page_count(db: Session, book: Book) -> int:
+    f = db.exec(select(BookFile).where(BookFile.book_id == book.id)).first()
+    if f is None:
+        raise LibraryError("This book has no PDF to read.")
+    return f.page_count
+
+
+def list_bookmarks(db: Session, book_id: int) -> list[Bookmark]:
+    return list(db.exec(select(Bookmark).where(Bookmark.book_id == book_id).order_by(Bookmark.page)).all())
+
+
+def add_bookmark(db: Session, book: Book, page: int, label: str | None) -> tuple[Bookmark, bool]:
+    """Returns (bookmark, created). Bookmarking a page twice keeps one bookmark (and updates its label if given)."""
+    count = _page_count(db, book)
+    if not 1 <= page <= count:
+        raise PageOutOfRange(f"Page must be between 1 and {count}.")
+    label = (label or "").strip()[:120] or None
+    row = db.exec(select(Bookmark).where(Bookmark.book_id == book.id, Bookmark.page == page)).first()
+    created = row is None
+    if row is None:
+        row = Bookmark(book_id=book.id, page=page, label=label)
+    elif label is not None:
+        row.label = label
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:           # a second device added the same page at the same moment
+        db.rollback()
+        row = db.exec(select(Bookmark).where(Bookmark.book_id == book.id, Bookmark.page == page)).first()
+        created = False
+    db.refresh(row)
+    return row, created
+
+
+def delete_bookmark(db: Session, book_id: int, bookmark_id: int) -> bool:
+    row = db.get(Bookmark, bookmark_id)
+    if row is None or row.book_id != book_id:
+        return False
+    db.delete(row)
+    db.commit()
+    return True
+
+
+# ---------------------------------------------------------------- reading sessions
+
+FIRST_REPORT_ALLOWANCE = 30   # seconds a brand-new session may claim in its first report
+JITTER_ALLOWANCE = 5          # seconds of slack on top of real elapsed time between reports
+
+
+def record_session(db: Session, book: Book, event_id: str, active_seconds: int, page: int,
+                   pages_visited: int) -> ReadingSession:
+    """Create or update one reading session. Active time can never grow faster than the clock:
+    between two reports it may increase by at most the real time elapsed (+5 s), so a buggy or
+    tampered client cannot invent reading time. Reports are idempotent and never decrease."""
+    count = _page_count(db, book)
+    if not 1 <= page <= count:
+        raise PageOutOfRange(f"Page must be between 1 and {count}.")
+    now = utcnow()
+    row = db.exec(select(ReadingSession).where(ReadingSession.event_id == event_id)).first()
+    if row is None:
+        claimed = min(max(active_seconds, 0), FIRST_REPORT_ALLOWANCE)
+        row = ReadingSession(event_id=event_id, book_id=book.id, started_at=now, ended_at=now,
+                             active_seconds=claimed, start_page=page, end_page=page,
+                             pages_visited=1)
+    else:
+        if row.book_id != book.id:
+            raise LibraryError("That session belongs to a different book.")
+        elapsed = max((now - row.ended_at).total_seconds(), 0)
+        ceiling = row.active_seconds + int(elapsed) + JITTER_ALLOWANCE
+        row.active_seconds = max(row.active_seconds, min(active_seconds, ceiling))
+        row.ended_at = now
+        row.end_page = page
+    row.pages_visited = min(max(row.pages_visited, pages_visited), count)
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:           # same session created twice at once: let the second report update it
+        db.rollback()
+        return record_session(db, book, event_id, active_seconds, page, pages_visited)
+    db.refresh(row)
+    return row
+
+
+def reading_time(db: Session, book_id: int) -> dict:
+    total, sessions, last = db.exec(
+        select(func.coalesce(func.sum(ReadingSession.active_seconds), 0),
+               func.count(ReadingSession.id), func.max(ReadingSession.ended_at))
+        .where(ReadingSession.book_id == book_id, ReadingSession.active_seconds > 0)
+    ).one()
+    return {"total_seconds": int(total), "sessions": int(sessions), "last_read_at": last}

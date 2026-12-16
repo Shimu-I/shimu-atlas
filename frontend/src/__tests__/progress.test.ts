@@ -31,3 +31,23 @@ describe("reading progress client", () => {
     await expect(saveProgress(7, 9, 0)).rejects.toThrow("Page must be between 1 and 3.");
   });
 });
+
+import { addBookmark, listBookmarks, putSession, removeBookmark } from "../lib/bookmarks";
+
+describe("bookmark and session clients", () => {
+  it("uses the right routes and methods", async () => {
+    const f = vi.fn(async () => json(200, []));
+    vi.stubGlobal("fetch", f);
+    await listBookmarks(3);
+    await addBookmark(3, 9, "Key idea");
+    await removeBookmark(3, 12);
+    await putSession(3, "abc", 42, 9, 2);
+    const calls = f.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map(([u, i]) => `${i?.method ?? "GET"} ${u}`)).toEqual([
+      "GET /api/books/3/bookmarks", "POST /api/books/3/bookmarks",
+      "DELETE /api/books/3/bookmarks/12", "PUT /api/books/3/reading-sessions/abc",
+    ]);
+    expect(JSON.parse(calls[1][1].body as string)).toEqual({ page: 9, label: "Key idea" });
+    expect(JSON.parse(calls[3][1].body as string)).toEqual({ active_seconds: 42, page: 9, pages_visited: 2 });
+  });
+});

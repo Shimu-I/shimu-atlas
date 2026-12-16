@@ -5,7 +5,7 @@
 A local-first personal library, PDF reader, notes system and (later) AI research assistant.
 Single user, runs on your own machine, no paid APIs. Personal data (`data/`, PDFs, databases, `.env`) is git-ignored.
 
-**Status:** Phase 1d — you can read your books inside Atlas and it remembers your page on every device. Dashboard with real data is next (1e).
+**Status:** Phase 1d — you can read your books inside Atlas, select text, bookmark pages, and it remembers your page and your real reading time on every device. A dashboard with real data is next (1e).
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Database: [docs/DATABASE.md](docs/DATABASE.md). Design: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Recommendation design: [docs/RECOMMENDATION_DESIGN.md](docs/RECOMMENDATION_DESIGN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
 
 ## Look and feel
@@ -36,11 +36,13 @@ Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.m
 
 - **On your phone:** the backend serves the app itself, and it installs like a native app (Android and iPhone). Reached privately through Tailscale over HTTPS. See [docs/PHONE_ACCESS.md](docs/PHONE_ACCESS.md).
 
-- **Built-in reader:** open any book with *Start reading* / *Continue reading*. Page by page, zoom, fit to width, jump to a page, arrow keys on a keyboard, big buttons on a phone. Your page is saved automatically and the book moves to *Currently reading* the first time you read it (it is never marked *Completed* for you). If you read on your phone and later open the laptop, Atlas never overwrites the newer page: it asks whether to jump to it.
+- **Built-in reader:** open any book with *Start reading* / *Continue reading*. Page by page, zoom, fit to width, jump to a page, arrow keys on a keyboard, big buttons on a phone. **Select and copy text** straight from the page, **bookmark pages** (with a list to jump back), and see how long you have really read on the book page. Your page is saved automatically and the book moves to *Currently reading* the first time you read it (it is never marked *Completed* for you). If you read on your phone and later open the laptop, Atlas never overwrites the newer page: it asks whether to jump to it.
 
 ![Reader](docs/screenshots/reader.png)
 
-Not built yet: bookmarks, text selection and highlights, and reading time (next, 1d-2), a live dashboard (1e), and the career filter (careers arrive in Phase 4).
+- **Honest reading time:** only *active* time counts: the tab must be visible and you must have done something (turned a page, scrolled, selected text) in the last minute, and a session ends after 5 idle minutes. A book left open overnight adds nothing. The server also refuses time that grows faster than the clock.
+
+Not built yet: highlights and notes on the text (Phase 2), a live dashboard (1e), and the career filter (careers arrive in Phase 4).
 
 ## Setup (Ubuntu)
 
@@ -76,8 +78,8 @@ Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks y
 ## Tests
 
 ```bash
-source .venv/bin/activate && python -m pytest      # backend: 74 tests (SQLite, no Docker needed)
-cd frontend && npm test                          # frontend: 44 tests
+source .venv/bin/activate && python -m pytest      # backend: 79 tests (SQLite, no Docker needed)
+cd frontend && npm test                          # frontend: 52 tests
 ```
 
 ## Your data and backups

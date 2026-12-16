@@ -1,7 +1,8 @@
+import uuid
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session
@@ -227,3 +228,72 @@ def put_progress(book_id: int, body: ProgressIn, db: Session = Depends(get_db)):
     except svc.LibraryError as e:
         raise HTTPException(422, str(e)) from e
     return _progress_out(db, book_id, row)
+
+
+# ---------------------------------------------------------------- bookmarks and reading time
+
+class BookmarkOut(BaseModel):
+    id: int
+    page: int
+    label: str | None
+    created_at: datetime
+
+
+class BookmarkIn(BaseModel):
+    page: int = Field(ge=1)
+    label: str | None = Field(default=None, max_length=120)
+
+
+@router.get("/books/{book_id}/bookmarks", response_model=list[BookmarkOut])
+def list_bookmarks(book_id: int, db: Session = Depends(get_db)):
+    _get_or_404(db, book_id)
+    return svc.list_bookmarks(db, book_id)
+
+
+@router.post("/books/{book_id}/bookmarks", response_model=BookmarkOut)
+def add_bookmark(book_id: int, body: BookmarkIn, response: Response, db: Session = Depends(get_db)):
+    book = _get_or_404(db, book_id)
+    try:
+        row, created = svc.add_bookmark(db, book, body.page, body.label)
+    except svc.LibraryError as e:
+        raise HTTPException(422, str(e)) from e
+    response.status_code = 201 if created else 200
+    return row
+
+
+@router.delete("/books/{book_id}/bookmarks/{bookmark_id}", status_code=204)
+def delete_bookmark(book_id: int, bookmark_id: int, db: Session = Depends(get_db)):
+    _get_or_404(db, book_id)
+    if not svc.delete_bookmark(db, book_id, bookmark_id):
+        raise HTTPException(404, "Bookmark not found")
+
+
+class SessionIn(BaseModel):
+    active_seconds: int = Field(ge=0, le=86_400)
+    page: int = Field(ge=1)
+    pages_visited: int = Field(default=1, ge=1)
+
+
+class SessionOut(BaseModel):
+    active_seconds: int
+    pages_visited: int
+
+
+@router.put("/books/{book_id}/reading-sessions/{event_id}", response_model=SessionOut)
+def put_reading_session(book_id: int, event_id: str, body: SessionIn, db: Session = Depends(get_db)):
+    book = _get_or_404(db, book_id)
+    try:
+        event_id = str(uuid.UUID(event_id))
+    except ValueError:
+        raise HTTPException(422, "Session id must be a UUID.") from None
+    try:
+        row = svc.record_session(db, book, event_id, body.active_seconds, body.page, body.pages_visited)
+    except svc.LibraryError as e:
+        raise HTTPException(422, str(e)) from e
+    return SessionOut(active_seconds=row.active_seconds, pages_visited=row.pages_visited)
+
+
+@router.get("/books/{book_id}/reading-time")
+def get_reading_time(book_id: int, db: Session = Depends(get_db)) -> dict:
+    _get_or_404(db, book_id)
+    return svc.reading_time(db, book_id)

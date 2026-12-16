@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, ExternalLink, Trash2 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { getProgress, type Progress } from "../lib/progress";
+import { formatDuration, getReadingTime, type ReadingTime } from "../lib/bookmarks";
 import { DIFFICULTIES, STATUSES, formatBytes, type Book, type CategoryCount } from "../lib/books";
 import { PageHeader, Section } from "../components/ui/PageHeader";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -50,6 +51,7 @@ export function BookDetailPage() {
   const [formError, setFormError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [readTime, setReadTime] = useState<ReadingTime | null>(null);
 
   const load = useCallback(() => {
     setLoadError(null);
@@ -59,6 +61,7 @@ export function BookDetailPage() {
   }, [id]);
   useEffect(load, [load]);
   useEffect(() => { getProgress(Number(id)).then(setProgress).catch(() => setProgress(null)); }, [id]);
+  useEffect(() => { getReadingTime(Number(id)).then(setReadTime).catch(() => setReadTime(null)); }, [id]);
   useEffect(() => { api<CategoryCount[]>("/api/categories").then(setCategories).catch(() => {}); }, []);
 
   if (loadError) {
@@ -118,6 +121,12 @@ export function BookDetailPage() {
             <dl className="mt-4 space-y-1 text-sm">
               <div className="flex justify-between gap-3"><dt className="text-muted">Pages</dt><dd>{book.pdf.page_count}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">File size</dt><dd>{formatBytes(book.pdf.size_bytes)}</dd></div>
+              {readTime && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">Time read</dt>
+                  <dd>{readTime.sessions ? formatDuration(readTime.total_seconds) : "Not yet"}</dd>
+                </div>
+              )}
               <div className="break-all text-muted">{book.pdf.original_filename}</div>
             </dl>
           ) : <p className="mt-4 text-sm text-muted">No PDF stored.</p>}
