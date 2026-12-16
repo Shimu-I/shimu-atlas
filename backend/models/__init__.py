@@ -4,12 +4,14 @@ from backend.models.library import (
     Book,
     BookAuthor,
     BookFile,
+    Bookmark,
     Category,
     ReadingProgress,
+    ReadingSession,
     StatusEvent,
 )
 
 __all__ = [
-    "Author", "Book", "BookAuthor", "BookFile", "Category", "ReadingProgress",
-    "StatusEvent", "User", "UserSession",
+    "Author", "Book", "BookAuthor", "BookFile", "Bookmark", "Category", "ReadingProgress",
+    "ReadingSession", "StatusEvent", "User", "UserSession",
 ]

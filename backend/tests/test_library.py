@@ -324,3 +324,70 @@ def test_same_file_uploaded_twice_at_once_is_stored_once(logged_in):
         assert len(db.exec(select(BookFile)).all()) == 1
     stored = list((logged_in.app.state.settings.books_dir).glob("*.pdf"))
     assert len(stored) == 1
+
+
+# ------------------------------------------------------------ bookmarks and reading sessions
+
+SID = "11111111-1111-4111-8111-111111111111"
+
+
+def test_bookmarks_add_list_relabel_delete(logged_in):
+    bid = _upload(logged_in, pages=5)
+    assert logged_in.get(f"/api/books/{bid}/bookmarks").json() == []
+    r = logged_in.post(f"/api/books/{bid}/bookmarks", json={"page": 4, "label": "  Key idea "})
+    assert r.status_code == 201 and r.json()["label"] == "Key idea"
+    logged_in.post(f"/api/books/{bid}/bookmarks", json={"page": 2})
+    again = logged_in.post(f"/api/books/{bid}/bookmarks", json={"page": 4, "label": "Renamed"})
+    assert again.status_code == 200 and again.json()["id"] == r.json()["id"]
+    items = logged_in.get(f"/api/books/{bid}/bookmarks").json()
+    assert [(b["page"], b["label"]) for b in items] == [(2, None), (4, "Renamed")]
+    assert logged_in.delete(f"/api/books/{bid}/bookmarks/{r.json()['id']}").status_code == 204
+    assert logged_in.delete(f"/api/books/{bid}/bookmarks/{r.json()['id']}").status_code == 404
+    assert len(logged_in.get(f"/api/books/{bid}/bookmarks").json()) == 1
+
+
+def test_bookmark_rules(logged_in):
+    a, b = _upload(logged_in, marker="ba"), _upload(logged_in, marker="bb")
+    assert logged_in.post(f"/api/books/{a}/bookmarks", json={"page": 6}).status_code == 422
+    assert logged_in.post(f"/api/books/{a}/bookmarks", json={"page": 0}).status_code == 422
+    assert logged_in.post("/api/books/999/bookmarks", json={"page": 1}).status_code == 404
+    bm = logged_in.post(f"/api/books/{a}/bookmarks", json={"page": 1}).json()
+    # a bookmark cannot be deleted through a different book
+    assert logged_in.delete(f"/api/books/{b}/bookmarks/{bm['id']}").status_code == 404
+    assert len(logged_in.get(f"/api/books/{a}/bookmarks").json()) == 1
+
+
+def test_reading_session_counts_only_plausible_time(logged_in):
+    bid = _upload(logged_in)
+    url = f"/api/books/{bid}/reading-sessions/{SID}"
+    assert logged_in.get(f"/api/books/{bid}/reading-time").json()["total_seconds"] == 0
+    # first report may claim at most 30 s, however large the number sent
+    assert logged_in.put(url, json={"active_seconds": 5000, "page": 2}).json()["active_seconds"] == 30
+    # a second report right away cannot add minutes of imaginary time (at most ~5 s slack)
+    assert logged_in.put(url, json={"active_seconds": 9000, "page": 3, "pages_visited": 2}).json()["active_seconds"] <= 36
+    # reports never go backwards
+    assert logged_in.put(url, json={"active_seconds": 1, "page": 3}).json()["active_seconds"] >= 30
+    rt = logged_in.get(f"/api/books/{bid}/reading-time").json()
+    assert rt["sessions"] == 1 and 30 <= rt["total_seconds"] <= 41 and rt["last_read_at"]
+
+
+def test_reading_session_rejects_bad_input(logged_in):
+    bid = _upload(logged_in, pages=3)
+    ok = f"/api/books/{bid}/reading-sessions/{SID}"
+    assert logged_in.put(ok, json={"active_seconds": 5, "page": 9}).status_code == 422
+    assert logged_in.put(ok, json={"active_seconds": -1, "page": 1}).status_code == 422
+    assert logged_in.put(f"/api/books/{bid}/reading-sessions/not-a-uuid", json={"active_seconds": 1, "page": 1}).status_code == 422
+    assert logged_in.put("/api/books/999/reading-sessions/" + SID, json={"active_seconds": 1, "page": 1}).status_code == 404
+    other = _upload(logged_in, marker="o2")
+    logged_in.put(ok, json={"active_seconds": 5, "page": 1})
+    assert logged_in.put(f"/api/books/{other}/reading-sessions/{SID}", json={"active_seconds": 5, "page": 1}).status_code == 422
+
+
+def test_deleting_a_book_removes_bookmarks_and_sessions(logged_in):
+    from backend.models.library import Bookmark, ReadingSession
+    bid = _upload(logged_in)
+    logged_in.post(f"/api/books/{bid}/bookmarks", json={"page": 1})
+    logged_in.put(f"/api/books/{bid}/reading-sessions/{SID}", json={"active_seconds": 5, "page": 1})
+    assert logged_in.delete(f"/api/books/{bid}").status_code in (200, 204)
+    with Session(logged_in.app.state.engine) as db:
+        assert db.exec(select(Bookmark)).all() == [] and db.exec(select(ReadingSession)).all() == []

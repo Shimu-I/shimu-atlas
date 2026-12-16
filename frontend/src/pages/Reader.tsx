@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, Bookmark as BookmarkIcon, BookmarkCheck, ChevronLeft, ChevronRight, List, Maximize2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import * as pdfjs from "pdfjs-dist";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { api, ApiError } from "../lib/api";
 import type { Book } from "../lib/books";
 import { getProgress, saveProgress, type Progress } from "../lib/progress";
+import { ActiveTimer } from "../lib/activeTimer";
+import { addBookmark, listBookmarks, putSession, removeBookmark, type Bookmark } from "../lib/bookmarks";
 import { Button } from "../components/ui/Button";
+import { Dialog } from "../components/ui/Dialog";
 import { PdfCanvas } from "../features/reader/PdfCanvas";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -26,6 +29,11 @@ export function ReaderPage() {
   const [boxWidth, setBoxWidth] = useState(0);
   const [conflict, setConflict] = useState<Progress | null>(null);
   const [ready, setReady] = useState(false);
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const [listOpen, setListOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const timerRef = useRef<ActiveTimer | null>(null);
+  const pageRef = useRef(1);
   const boxRef = useRef<HTMLDivElement>(null);
   const revision = useRef(0);
   const pending = useRef<number | null>(null);
@@ -37,9 +45,12 @@ export function ReaderPage() {
     let task: ReturnType<typeof pdfjs.getDocument> | undefined;
     (async () => {
       try {
-        const [b, prog] = await Promise.all([api<Book>(`/api/books/${bookId}`), getProgress(bookId)]);
+        const [b, prog, marks] = await Promise.all([
+          api<Book>(`/api/books/${bookId}`), getProgress(bookId), listBookmarks(bookId).catch(() => [] as Bookmark[]),
+        ]);
         if (dead) return;
         setBook(b);
+        setBookmarks(marks);
         if (!b.pdf) { setError("This book has no PDF to read."); return; }
         if (prog) { revision.current = prog.revision; setPage(Math.min(prog.page, b.pdf.page_count)); }
         task = pdfjs.getDocument({ url: `/api/books/${bookId}/file`, withCredentials: true });
@@ -87,11 +98,69 @@ export function ReaderPage() {
     return () => window.clearTimeout(timer.current);
   }, [page, ready, flush]);
   useEffect(() => {
-    const hide = () => { if (document.visibilityState === "hidden") void flush(true); };
-    document.addEventListener("visibilitychange", hide);
-    window.addEventListener("pagehide", hide);
-    return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", hide); void flush(true); };
+    const onVisibility = () => { if (document.visibilityState === "hidden") void flush(true); };
+    const onPageHide = () => void flush(true);   // pagehide fires while the page still reports "visible"
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    return () => { document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("pagehide", onPageHide); void flush(true); };
   }, [flush]);
+
+  // Active reading time: counts only while the tab is visible and something was done in the last minute.
+  useEffect(() => { pageRef.current = page; }, [page]);
+  useEffect(() => { if (ready) timerRef.current?.activity(page); }, [page, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = new ActiveTimer();
+    timerRef.current = timer;
+    timer.activity(pageRef.current);
+    const send = async (s: { id: string; activeSeconds: number; pagesVisited: number }, keepalive = false) => {
+      if (s.activeSeconds <= 0) return;
+      try {
+        const r = await putSession(bookId, s.id, s.activeSeconds, pageRef.current, s.pagesVisited, keepalive);
+        if (s.id === timer.snapshot().id) timer.markReported(r.active_seconds);
+      } catch { /* offline: the next report carries the time */ }
+    };
+    const flushNow = (keepalive = false) => { if (timer.hasUnreported()) void send(timer.snapshot(), keepalive); };
+    const mark = () => timer.activity();
+    const events = ["pointerdown", "pointermove", "keydown", "wheel", "scroll", "touchstart"] as const;
+    events.forEach((e) => window.addEventListener(e, mark, { passive: true, capture: true }));
+    document.addEventListener("selectionchange", mark);
+    const second = window.setInterval(() => {
+      const ended = timer.tick(document.visibilityState === "visible");
+      if (ended) void send(ended);
+    }, 1000);
+    const report = window.setInterval(() => flushNow(), 15_000);
+    const onVisibility = () => { if (document.visibilityState === "hidden") flushNow(true); };
+    const onPageHide = () => flushNow(true);   // pagehide fires while the page still reports "visible"
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, mark, { capture: true }));
+      document.removeEventListener("selectionchange", mark);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      window.clearInterval(second); window.clearInterval(report);
+      flushNow(true);
+    };
+  }, [ready, bookId]);
+
+  const markedHere = bookmarks.find((b) => b.page === page);
+  const toggleBookmark = async () => {
+    setNotice("");
+    try {
+      if (markedHere) {
+        await removeBookmark(bookId, markedHere.id);
+        setBookmarks((bs) => bs.filter((b) => b.id !== markedHere.id));
+      } else {
+        const b = await addBookmark(bookId, page);
+        setBookmarks((bs) => [...bs.filter((x) => x.id !== b.id), b].sort((x, y) => x.page - y.page));
+      }
+    } catch { setNotice("Could not save the bookmark. Check that your Atlas server is running."); }
+  };
+  const deleteBookmark = async (b: Bookmark) => {
+    try { await removeBookmark(bookId, b.id); setBookmarks((bs) => bs.filter((x) => x.id !== b.id)); }
+    catch { setNotice("Could not remove the bookmark."); }
+  };
 
   const total = book?.pdf?.page_count ?? 0;
   const go = useCallback((n: number) => setPage((p) => Math.min(Math.max(1, Math.round(n) || p), Math.max(total, 1))), [total]);
@@ -123,11 +192,16 @@ export function ReaderPage() {
         <Link to={`/library/${bookId}`} aria-label="Back to book details" className={iconBtn}><ArrowLeft size={18} /></Link>
         <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium md:text-base">{book?.title ?? "Loading…"}</h1>
         <div className="flex items-center">
-          <button aria-label="Zoom out" className={iconBtn} onClick={() => zoomBy(-1)} disabled={!ready}><ZoomOut size={18} /></button>
           <button aria-label="Fit to width" className={iconBtn} onClick={() => setZoom(1)} disabled={!ready}><Maximize2 size={17} /></button>
-          <button aria-label="Zoom in" className={iconBtn} onClick={() => zoomBy(1)} disabled={!ready}><ZoomIn size={18} /></button>
+          <button
+            aria-label={markedHere ? "Remove bookmark from this page" : "Bookmark this page"} aria-pressed={!!markedHere}
+            className={`${iconBtn} ${markedHere ? "text-accent-text" : ""}`} onClick={() => void toggleBookmark()} disabled={!ready}
+          >{markedHere ? <BookmarkCheck size={18} /> : <BookmarkIcon size={18} />}</button>
+          <button aria-label={`Bookmarks (${bookmarks.length})`} className={iconBtn} onClick={() => setListOpen(true)} disabled={!ready}><List size={18} /></button>
         </div>
       </header>
+
+      {notice && <div role="alert" className="border-b border-line bg-surface-2 px-4 py-2 text-sm">{notice}</div>}
 
       {conflict && (
         <div role="status" className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2 px-4 py-2 text-sm">
@@ -151,6 +225,7 @@ export function ReaderPage() {
       </div>
 
       <footer className="flex items-center justify-center gap-2 border-t border-line bg-surface px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+        <button aria-label="Zoom out" className={iconBtn} onClick={() => zoomBy(-1)} disabled={!ready}><ZoomOut size={18} /></button>
         <button aria-label="Previous page" className={iconBtn} onClick={() => go(page - 1)} disabled={!ready || page <= 1}><ChevronLeft size={20} /></button>
         <label className="flex items-center gap-2 text-sm">
           <span className="sr-only">Page number</span>
@@ -163,7 +238,30 @@ export function ReaderPage() {
           <span className="text-muted">of {total || "…"}</span>
         </label>
         <button aria-label="Next page" className={iconBtn} onClick={() => go(page + 1)} disabled={!ready || page >= total}><ChevronRight size={20} /></button>
+        <button aria-label="Zoom in" className={iconBtn} onClick={() => zoomBy(1)} disabled={!ready}><ZoomIn size={18} /></button>
       </footer>
+
+      <Dialog open={listOpen} onClose={() => setListOpen(false)} title="Bookmarks">
+        <div className="p-5">
+          <h2 className="font-display text-xl text-gradient">Bookmarks</h2>
+          {bookmarks.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">No bookmarks yet. Use the bookmark button to mark a page you want to return to.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line">
+              {bookmarks.map((b) => (
+                <li key={b.id} className="flex items-center gap-2 py-1">
+                  <button className="min-h-11 flex-1 rounded-control px-2 text-left hover:bg-surface-2"
+                    onClick={() => { go(b.page); setListOpen(false); }}>
+                    <span className="font-medium">Page {b.page}</span>{b.label && <span className="text-muted"> — {b.label}</span>}
+                  </button>
+                  <button aria-label={`Remove bookmark on page ${b.page}`} className={iconBtn} onClick={() => void deleteBookmark(b)}><Trash2 size={16} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-4 flex justify-end"><Button variant="ghost" onClick={() => setListOpen(false)}>Close</Button></div>
+        </div>
+      </Dialog>
     </div>
   );
 }

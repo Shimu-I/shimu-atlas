@@ -1,4 +1,5 @@
 from pydantic import NaiveDatetime
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from backend.models.auth import utcnow
@@ -89,3 +90,33 @@ class ReadingProgress(SQLModel, table=True):
     page: int = Field(ge=1)
     revision: int = 1
     updated_at: NaiveDatetime = Field(default_factory=utcnow)
+
+
+class Bookmark(SQLModel, table=True):
+    """A page the owner marked. One per (book, page)."""
+
+    __tablename__ = "bookmarks"
+    __table_args__ = (UniqueConstraint("book_id", "page", name="uq_bookmarks_book_page"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    book_id: int = Field(foreign_key="books.id", index=True)
+    page: int = Field(ge=1)
+    label: str | None = Field(default=None, max_length=120)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+
+
+class ReadingSession(SQLModel, table=True):
+    """One stretch of active reading. `event_id` is made by the browser so retries never double-count.
+    Only active time is stored (tab visible and recent activity); see docs/ANALYTICS_PLAN.md."""
+
+    __tablename__ = "reading_sessions"
+
+    id: int | None = Field(default=None, primary_key=True)
+    event_id: str = Field(unique=True, index=True, max_length=36)
+    book_id: int = Field(foreign_key="books.id", index=True)
+    started_at: NaiveDatetime = Field(default_factory=utcnow)
+    ended_at: NaiveDatetime = Field(default_factory=utcnow)
+    active_seconds: int = 0
+    start_page: int = 1
+    end_page: int = 1
+    pages_visited: int = 1
