@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
+import { useCached } from "../../lib/cache";
 import type { BookPage } from "../../lib/books";
 
 export interface ListParams { q: string; status: string; category: string; sort: string; order: string; page: number }
@@ -17,19 +17,11 @@ export function toQuery(p: ListParams): string {
   return qs.toString();
 }
 
-/** Loads one page of books. Stale responses are cancelled so fast typing cannot show old results. */
+/** Loads one page of books. Pages you have seen show instantly and refresh in the background. */
 export function useBookList(params: ListParams, reloadKey: number) {
-  const [state, setState] = useState<{ data?: BookPage; loading: boolean; error?: string }>({ loading: true });
-  const qs = toQuery(params);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    setState((s) => ({ ...s, loading: true, error: undefined }));
-    api<BookPage>(`/api/books?${qs}`, { signal: ctrl.signal })
-      .then((data) => setState({ data, loading: false }))
-      .catch((e) => { if (!ctrl.signal.aborted) setState({ loading: false, error: e instanceof Error ? e.message : "Could not load books" }); });
-    return () => ctrl.abort();
-  }, [qs, reloadKey]);
-
-  return state;
+  const key = bookListKey(params);
+  return useCached<BookPage>(key, () => api<BookPage>(key), reloadKey);
 }
+
+export const bookListKey = (p: ListParams) => `/api/books?${toQuery(p)}`;
+export const DEFAULT_LIST: ListParams = { q: "", status: "", category: "", sort: "title", order: "asc", page: 1 };

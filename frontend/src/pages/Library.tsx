@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Library as LibraryIcon, Plus, SearchX } from "lucide-react";
 import { api } from "../lib/api";
+import { useCached } from "../lib/cache";
+import { PageSkeleton } from "../components/ui/Skeleton";
 import type { CategoryCount } from "../lib/books";
 import { PageHeader } from "../components/ui/PageHeader";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -26,7 +28,6 @@ export function LibraryPage() {
   const [view, setView] = useState<View>(loadView);
   const [adding, setAdding] = useState(false);
   const [reload, setReload] = useState(0);
-  const [categories, setCategories] = useState<CategoryCount[]>([]);
 
   const update = (changes: Record<string, string>, resetPage = true) => {
     const next = new URLSearchParams(sp);
@@ -43,7 +44,7 @@ export function LibraryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
-  useEffect(() => { api<CategoryCount[]>("/api/categories").then(setCategories).catch(() => setCategories([])); }, [reload]);
+  const categories = useCached<CategoryCount[]>("/api/categories", () => api<CategoryCount[]>("/api/categories"), reload).data ?? [];
 
   const { data, loading, error } = useBookList({ q: urlQ, status, category, sort, order, page }, reload);
   const filtered = Boolean(urlQ || status || category);
@@ -73,7 +74,7 @@ export function LibraryPage() {
           <Button className="mt-3" onClick={() => setReload((n) => n + 1)}>Try again</Button>
         </div>
       )}
-      {!error && loading && !data && <p role="status" className="text-muted">Loading your books…</p>}
+      {!error && loading && !data && <PageSkeleton />}
 
       {!error && data && total === 0 && (filtered
         ? <EmptyState icon={SearchX} title="No books match"

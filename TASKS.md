@@ -24,6 +24,7 @@
   - [ ] Tried by you with your real PDFs
 - [ ] 1d PDF reader (progress sync, bookmarks) — writes `reading_sessions` / `progress_events`
 - [x] 1e Dashboard (real data only): continue reading, today's time, streak, in progress, recently added
+- [x] Performance pass: code splitting, in-memory cache, preload on hover, skeletons, transitions
 - [x] Aurora redesign: new look, 3-state sidebar, glass cards
 - [ ] 1f Test on PC and phone
 

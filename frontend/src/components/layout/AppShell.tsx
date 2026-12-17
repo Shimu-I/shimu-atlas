@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 import art from "../../assets/aurora-book.webp";
 import { Sidebar, type SidebarMode } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { BottomNav, Drawer } from "./MobileNav";
 import { CommandPalette } from "./CommandPalette";
+import { PageSkeleton } from "../ui/Skeleton";
 
 function loadMode(): SidebarMode {
   try {
@@ -44,7 +45,7 @@ export function AppShell({ username, onSignOut }: { username?: string; onSignOut
       <div className="min-w-0 flex-1">
         <TopBar username={username} onSearch={() => setPalette(true)} sidebarHidden={mode === "hidden"} onShowSidebar={() => setMode("open")} />
         <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-4 md:px-8 md:pb-12">
-          <Outlet />
+          <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
         </main>
       </div>
       <BottomNav onMore={() => setDrawer(true)} />

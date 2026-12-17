@@ -79,7 +79,7 @@ Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks y
 
 ```bash
 source .venv/bin/activate && python -m pytest      # backend: 83 tests (SQLite, no Docker needed)
-cd frontend && npm test                          # frontend: 55 tests
+cd frontend && npm test                          # frontend: 61 tests
 ```
 
 ## Your data and backups

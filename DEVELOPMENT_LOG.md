@@ -92,3 +92,9 @@
 - Test counts: backend 83 (SQLite) and 82 + 1 skipped (PostgreSQL 16); frontend 55.
 - Note: a sandbox reset lost the first attempt at this redesign before it was committed; this is a rebuild.
 - Not verified: the real phone, Docker, and the owner's own PDFs.
+
+## Performance pass
+- See `docs/PERFORMANCE.md` for what changed and the before/after numbers. Main JavaScript 780 kB to 308 kB; second visit to Library 142 ms to 41 ms; back from a book 119 ms to 18 ms (80 ms simulated network delay).
+- Chose a small in-memory cache (about 50 lines, unit-tested) over adding TanStack Query: no extra dependency, nothing is kept on disk, and invalidation is simple (any write empties it).
+- Measuring first changed the plan: on localhost everything was already fast, so numbers were taken with added latency, which is what a phone over Tailscale experiences. A first version of the timing script was wrong (it waited an extra 50 ms and mis-timed the back button); it was fixed before any conclusion was drawn.
+- Checked in a real browser: Reader still opens, draws page 1 with its text layer, and turns to page 2 with no console errors after code splitting; phone and desktop screens show no overflow.

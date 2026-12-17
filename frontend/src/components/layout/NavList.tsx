@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
 import { GROUPS, NAV } from "../../lib/nav";
+import { prefetchProps } from "../../lib/prefetch";
 
 /** Shared by the desktop sidebar and the mobile drawer. `labels` controls text visibility. */
 export function NavList({ labels, onNavigate }: { labels: "always" | "wide" | "never"; onNavigate?: () => void }) {
@@ -16,6 +17,8 @@ export function NavList({ labels, onNavigate }: { labels: "always" | "wide" | "n
                   to={to}
                   end={to === "/"}
                   onClick={onNavigate}
+                  viewTransition
+                  {...prefetchProps(to)}
                   title={label}
                   className={({ isActive }) =>
                     `flex min-h-11 items-center gap-3 rounded-control px-3 text-sm transition-colors ${
