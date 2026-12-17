@@ -114,9 +114,19 @@ export function BookDetailPage() {
         crumbs={[{ label: "Atlas", to: "/" }, { label: "My Library", to: "/library" }, { label: book.title }]}
       />
       <div className="grid gap-8 md:grid-cols-[14rem_1fr]">
-        <aside className="max-w-56">
+        <aside className="glass h-fit max-w-60 p-4">
           <BookCover book={book} className="aspect-[3/4] w-full rounded-panel border border-line" />
           <div className="mt-3"><StatusBadge status={book.reading_status} /></div>
+          {book.pdf && progress && (
+            <div className="mt-3">
+              <div role="progressbar" aria-label="Reading progress" aria-valuemin={0} aria-valuemax={100}
+                aria-valuenow={Math.min(100, Math.round((progress.page / book.pdf.page_count) * 100))}
+                className="h-2 overflow-hidden rounded-full bg-surface-2">
+                <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (progress.page / book.pdf.page_count) * 100)}%` }} />
+              </div>
+              <div className="mt-1 text-xs text-muted">Page {progress.page} of {book.pdf.page_count}</div>
+            </div>
+          )}
           {book.pdf ? (
             <dl className="mt-4 space-y-1 text-sm">
               <div className="flex justify-between gap-3"><dt className="text-muted">Pages</dt><dd>{book.pdf.page_count}</dd></div>
@@ -139,13 +149,13 @@ export function BookDetailPage() {
           )}
           {book.pdf && (
             <a href={`/api/books/${book.id}/file`} target="_blank" rel="noreferrer"
-              className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-control border border-line-strong bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">
+              className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-control glass-flat px-3.5 text-sm font-medium hover:bg-surface-2">
               <ExternalLink aria-hidden size={16} />Open PDF
             </a>
           )}
         </aside>
 
-        <form onSubmit={save} aria-label="Book details">
+        <form onSubmit={save} aria-label="Book details" className="glass p-5">
           <Section title="Details">
             <div className="grid gap-4 sm:grid-cols-2">
               <Input className="sm:col-span-2" label="Title" value={form.title} onChange={(e) => set("title", e.target.value)} required />

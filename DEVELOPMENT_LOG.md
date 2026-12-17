@@ -83,3 +83,12 @@
 - Deleting a book deletes its bookmarks and reading sessions (needed by the foreign keys); that history is lost with the book.
 - Phone layout: zoom buttons moved to the bottom bar so the title keeps room next to Fit, Bookmark and Bookmarks list; all tap targets 44 px or larger, no horizontal scroll, no console errors.
 - Not done: bookmark labels cannot be edited in the UI yet (the API supports them); no highlights or notes (Phase 2); `progress_events` (per-page-change log) not added yet.
+
+## 1e: Home with real data + Aurora redesign
+- New look from the owner's mockup and artwork: Aurora tokens (indigo, violet gradient), Poppins + Inter, glass cards, fixed background art, gradient-pill active nav, sun/moon toggle. Contrast check passes in both themes.
+- Sidebar has three states (full, icon rail, hidden) saved in the browser; unbuilt screens show a "Soon" chip. The Home page no longer pretends: "Ask AI" is disabled, and there is no bell or avatar.
+- `GET /api/dashboard?tz=<IANA zone>`: continue-reading (latest progress on a non-completed book), today's active seconds, streak (consecutive local days with at least 60 active seconds; counts from yesterday if nothing yet today), books in progress, 8 newest books. Unknown zone gives 422. Four new tests, including a streak across Dhaka local days.
+- Checked in a real browser (production build) at 1280 px and 390 px, dark and light: no console errors, no horizontal overflow. One overflow found on the phone (Continue card too wide) and fixed with `min-w-0`.
+- Test counts: backend 83 (SQLite) and 82 + 1 skipped (PostgreSQL 16); frontend 55.
+- Note: a sandbox reset lost the first attempt at this redesign before it was committed; this is a rebuild.
+- Not verified: the real phone, Docker, and the owner's own PDFs.

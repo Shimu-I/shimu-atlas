@@ -17,13 +17,13 @@ export function SettingsPage({ onSignOut }: { onSignOut?: () => void }) {
     <>
       <PageHeader title="Settings" crumbs={[{ label: "Atlas", to: "/" }, { label: "Settings" }]} />
       <Section title="Appearance">
-        <div className="flex items-center justify-between rounded-panel border border-line bg-surface p-4">
+        <div className="flex items-center justify-between glass p-4">
           <div><div className="font-medium">Theme</div><div className="text-sm text-muted">Currently {theme}.</div></div>
           <Button onClick={toggle}>Switch to {theme === "dark" ? "light" : "dark"}</Button>
         </div>
       </Section>
       <Section title="Use on your phone">
-        <div className="rounded-panel border border-line bg-surface p-4 text-sm">
+        <div className="glass p-4 text-sm">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
             <dt className="text-muted">Connection</dt>
             <dd>{phone.secure ? "Secure (HTTPS), can be installed" : "Not secure. Installing needs HTTPS, see the phone guide"}</dd>
@@ -42,7 +42,7 @@ export function SettingsPage({ onSignOut }: { onSignOut?: () => void }) {
         </div>
       </Section>
       <Section title="System status">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-panel border border-line bg-surface p-4 text-sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 glass p-4 text-sm">
           {health === null && <dd className="col-span-2 text-muted">Checking…</dd>}
           {health === "error" && <dd className="col-span-2 text-danger">Backend not reachable.</dd>}
           {health && health !== "error" && (<>

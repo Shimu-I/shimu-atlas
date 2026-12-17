@@ -42,7 +42,7 @@ export default function App() {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6">
         <WifiOff aria-hidden className="mb-4 text-accent-text" size={28} />
-        <h1 className="font-display text-3xl text-heading">Cannot reach your Atlas server</h1>
+        <h1 className="font-display text-3xl font-semibold text-heading">Cannot reach your Atlas server</h1>
         <p className="mt-3 text-muted">
           Your library lives on your own computer. Check that it is switched on and awake, and that Tailscale is
           connected on this device{typeof navigator !== "undefined" && navigator.onLine === false ? " (this device is offline right now)" : ""}.

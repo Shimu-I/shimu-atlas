@@ -3,7 +3,9 @@ import re
 import secrets
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pymupdf
 from fastapi import UploadFile
@@ -496,3 +498,46 @@ def reading_time(db: Session, book_id: int) -> dict:
         .where(ReadingSession.book_id == book_id, ReadingSession.active_seconds > 0)
     ).one()
     return {"total_seconds": int(total), "sessions": int(sessions), "last_read_at": last}
+
+
+STREAK_MIN_SECONDS = 60
+
+
+def _local_date(naive_utc: datetime, tz: ZoneInfo):
+    return naive_utc.replace(tzinfo=UTC).astimezone(tz).date()
+
+
+def dashboard(db: Session, tz: ZoneInfo, now: datetime | None = None) -> dict:
+    """Numbers for the Home screen. Everything comes from recorded rows; nothing is estimated.
+    `now` is naive UTC (like every stored timestamp) and only exists so tests can fix the clock."""
+    now = now or utcnow()
+    today = _local_date(now, tz)
+
+    cont = db.exec(
+        select(ReadingProgress, Book).join(Book, Book.id == ReadingProgress.book_id)
+        .where(Book.reading_status != "completed")
+        .order_by(ReadingProgress.updated_at.desc(), Book.id).limit(1)
+    ).first()
+
+    rows = db.exec(
+        select(ReadingSession.ended_at, ReadingSession.active_seconds)
+        .where(ReadingSession.active_seconds > 0, ReadingSession.ended_at >= now - timedelta(days=400))
+    ).all()
+    per_day: dict = {}
+    for ended, secs in rows:
+        d = _local_date(ended, tz)
+        per_day[d] = per_day.get(d, 0) + secs
+    active_days = {d for d, secs in per_day.items() if secs >= STREAK_MIN_SECONDS}
+    cursor = today if today in active_days else today - timedelta(days=1)
+    streak = 0
+    while cursor in active_days:
+        streak += 1
+        cursor -= timedelta(days=1)
+
+    in_progress = db.exec(select(func.count()).select_from(Book).where(Book.reading_status == "reading")).one()
+    total = db.exec(select(func.count()).select_from(Book)).one()
+    recent = list(db.exec(select(Book).order_by(Book.created_at.desc(), Book.id.desc()).limit(8)).all())
+    return {
+        "continue": cont, "today_seconds": int(per_day.get(today, 0)), "streak_days": streak,
+        "in_progress": int(in_progress), "total_books": int(total), "recent": recent, "tracking": bool(rows),
+    }

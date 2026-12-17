@@ -9,8 +9,8 @@ export function NavList({ labels, onNavigate }: { labels: "always" | "wide" | "n
       {GROUPS.map((g) => (
         <div key={g}>
           <h2 className={`mb-1 px-3 text-xs font-semibold uppercase tracking-wider text-muted ${labelClass}`}>{g}</h2>
-          <ul className="flex flex-col gap-0.5">
-            {NAV.filter((n) => n.group === g).map(({ to, label, icon: Icon }) => (
+          <ul className="flex flex-col gap-1">
+            {NAV.filter((n) => n.group === g).map(({ to, label, icon: Icon, soon }) => (
               <li key={to}>
                 <NavLink
                   to={to}
@@ -18,12 +18,13 @@ export function NavList({ labels, onNavigate }: { labels: "always" | "wide" | "n
                   onClick={onNavigate}
                   title={label}
                   className={({ isActive }) =>
-                    `flex min-h-10 items-center gap-3 rounded-control px-3 text-sm ${
-                      isActive ? "bg-surface-2 font-medium text-accent-text shadow-[inset_3px_0_0_var(--accent)]" : "text-fg hover:bg-surface-2"
+                    `flex min-h-11 items-center gap-3 rounded-control px-3 text-sm transition-colors ${
+                      isActive ? "bg-brand font-medium text-on-accent shadow-md" : "text-fg hover:bg-surface-2"
                     }`}
                 >
                   <Icon aria-hidden size={18} className="shrink-0" />
-                  <span className={labelClass}>{label}</span>
+                  <span className={`flex-1 ${labelClass}`}>{label}</span>
+                  {soon && <span className={`rounded-full border border-current px-1.5 text-[10px] uppercase tracking-wide opacity-70 ${labelClass}`}>Soon</span>}
                 </NavLink>
               </li>
             ))}
