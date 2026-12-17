@@ -391,3 +391,52 @@ def test_deleting_a_book_removes_bookmarks_and_sessions(logged_in):
     assert logged_in.delete(f"/api/books/{bid}").status_code in (200, 204)
     with Session(logged_in.app.state.engine) as db:
         assert db.exec(select(Bookmark)).all() == [] and db.exec(select(ReadingSession)).all() == []
+
+
+# ---------------------------------------------------------------- dashboard
+
+def test_dashboard_empty_library_is_all_zero(logged_in):
+    assert logged_in.get("/api/dashboard?tz=UTC").json() == {
+        "continue_reading": None, "today_seconds": 0, "streak_days": 0, "in_progress": 0,
+        "total_books": 0, "tracking": False, "recent": [],
+    }
+
+
+def test_dashboard_reflects_only_recorded_reading(logged_in):
+    a, b = _upload(logged_in, marker="da"), _upload(logged_in, marker="db")
+    d = logged_in.get("/api/dashboard").json()
+    assert d["total_books"] == 2 and d["continue_reading"] is None and d["tracking"] is False
+    assert [x["id"] for x in d["recent"]] == [b, a]
+    logged_in.put(f"/api/books/{a}/progress", json={"page": 3, "revision": 0})
+    logged_in.put(f"/api/books/{a}/reading-sessions/{SID}", json={"active_seconds": 20, "page": 3})
+    d = logged_in.get("/api/dashboard").json()
+    assert d["continue_reading"]["book"]["id"] == a and d["continue_reading"]["page"] == 3
+    assert d["continue_reading"]["page_count"] == 5
+    assert d["in_progress"] == 1 and d["today_seconds"] == 20 and d["tracking"] is True
+    assert d["streak_days"] == 0  # under a minute of reading does not make a streak day
+    logged_in.patch(f"/api/books/{a}", json={"reading_status": "completed"})
+    assert logged_in.get("/api/dashboard").json()["continue_reading"] is None
+
+
+def test_dashboard_rejects_unknown_time_zone(logged_in):
+    assert logged_in.get("/api/dashboard?tz=Mars/Base").status_code == 422
+
+
+def test_streak_counts_consecutive_local_days(logged_in):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from backend.models.library import ReadingSession
+    from backend.services import books as svc
+    bid = _upload(logged_in)
+    now = datetime(2026, 5, 10, 20, 0)  # 02:00 on 11 May in Dhaka (UTC+6)
+    with Session(logged_in.app.state.engine) as db:
+        for i, days_ago in enumerate([0, 1, 2, 4]):  # a gap before the 4-days-ago session
+            t = now - timedelta(days=days_ago)
+            db.add(ReadingSession(event_id=f"00000000-0000-4000-8000-00000000000{i}", book_id=bid,
+                                  started_at=t, ended_at=t, active_seconds=120))
+        db.commit()
+        assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now)["streak_days"] == 3
+        assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now)["today_seconds"] == 120
+        # a day later with nothing read yet still shows yesterday's streak
+        assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now + timedelta(days=1))["streak_days"] == 3
+        assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now + timedelta(days=2))["streak_days"] == 0

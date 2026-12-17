@@ -23,7 +23,8 @@
   - [x] 46 backend + 24 frontend tests; end-to-end run in a real browser against the real backend
   - [ ] Tried by you with your real PDFs
 - [ ] 1d PDF reader (progress sync, bookmarks) — writes `reading_sessions` / `progress_events`
-- [ ] 1e Dashboard (real data only)
+- [x] 1e Dashboard (real data only): continue reading, today's time, streak, in progress, recently added
+- [x] Aurora redesign: new look, 3-state sidebar, glass cards
 - [ ] 1f Test on PC and phone
 
 ## Later phases

@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -297,3 +298,38 @@ def put_reading_session(book_id: int, event_id: str, body: SessionIn, db: Sessio
 def get_reading_time(book_id: int, db: Session = Depends(get_db)) -> dict:
     _get_or_404(db, book_id)
     return svc.reading_time(db, book_id)
+
+
+class ContinueOut(BaseModel):
+    book: BookOut
+    page: int
+    page_count: int
+
+
+class DashboardOut(BaseModel):
+    continue_reading: ContinueOut | None
+    today_seconds: int
+    streak_days: int
+    in_progress: int
+    total_books: int
+    tracking: bool
+    recent: list[BookOut]
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def get_dashboard(tz: str = Query(default="UTC", max_length=64), db: Session = Depends(get_db)):
+    try:
+        zone = ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        raise HTTPException(422, "Unknown time zone.") from None
+    d = svc.dashboard(db, zone)
+    cont = None
+    if d["continue"]:
+        prog, book = d["continue"]
+        out = _serialize(db, [book])[0]
+        cont = ContinueOut(book=out, page=prog.page, page_count=out.pdf.page_count if out.pdf else prog.page)
+    return DashboardOut(
+        continue_reading=cont, today_seconds=d["today_seconds"], streak_days=d["streak_days"],
+        in_progress=d["in_progress"], total_books=d["total_books"], tracking=d["tracking"],
+        recent=_serialize(db, d["recent"]),
+    )

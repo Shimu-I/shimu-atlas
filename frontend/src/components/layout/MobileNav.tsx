@@ -9,7 +9,7 @@ export function BottomNav({ onMore }: { onMore: () => void }) {
   const items = NAV.filter((n) => BOTTOM_NAV.includes(n.to));
   const cls = "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs";
   return (
-    <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-sidebar/85 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] md:hidden">
       {items.map(({ to, label, icon: Icon }) => (
         <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `${cls} ${isActive ? "font-medium text-accent-text" : "text-muted"}`}>
           <Icon aria-hidden size={20} />{label.replace("My ", "")}

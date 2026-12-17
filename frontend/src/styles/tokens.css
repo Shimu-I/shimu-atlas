@@ -1,56 +1,59 @@
-/* Shimu Atlas design tokens: "Midnight Indigo" palette (violet to blue gradient accents).
-   Dark base #0f1226, accent gradient #6d4aff -> #3f6fe8 (tuned so white labels pass WCAG AA).
+/* Shimu Atlas design tokens: "Aurora" (deep indigo space, violet to blue gradient, glass cards).
    Every text/background pair is checked by `npm run check:contrast`. */
 :root {
-  --bg: #f6f5ff;
-  --sidebar: #ebe8ff;
+  --bg: #f4f1ff;
+  --sidebar: #ebe6ff;
   --surface: #ffffff;
-  --surface-2: #efedff;
+  --surface-2: #eee9ff;
   --accent: #5b3fe0;
   --accent-2: #3f6fe8;
   --accent-soft: #8b7cf6;
   --accent-text: #4b30c4;
   --on-accent: #ffffff;
-  --heading: #2a1f6b;
+  --heading: #26195f;
   --text: #14122b;
   --text-muted: #504d78;
-  --border: #dcd8f5;
+  --border: #d9d3f5;
   --border-strong: #7f7aae;
   --focus: #5b3fe0;
   --danger: #b4232a;
   --reading-bg: #fbfaff;
   --reading-text: #14122b;
-  --grad-a: #6d4aff;
-  --grad-b: #3f6fe8;
+  --grad-a: #6a3df0;
+  --grad-b: #4a55e0;
   --grad-accent: linear-gradient(135deg, var(--grad-a) 0%, var(--grad-b) 100%);
-  --grad-heading: linear-gradient(90deg, #3b25a8 0%, #2f5fd0 100%);
-  --glow: radial-gradient(900px 480px at 8% -8%, rgb(124 92 255 / 0.14), transparent 60%),
-          radial-gradient(800px 420px at 100% 0%, rgb(79 156 255 / 0.12), transparent 55%);
+  --grad-heading: linear-gradient(90deg, #5b3fe0 0%, #3f6fe8 100%);
+  --glass: rgb(255 255 255 / 0.72);
+  --scrim: linear-gradient(180deg, rgb(244 241 255 / 0.55), rgb(244 241 255 / 0.92) 60%);
+  --art-opacity: 0.35;
+  --shadow-card: 0 8px 30px -12px rgb(60 40 160 / 0.25);
 }
 
 [data-theme="dark"] {
-  --bg: #0f1226;
-  --sidebar: #0b0d1e;
-  --surface: #171a36;
-  --surface-2: #21254c;
-  --accent: #7c5cff;
-  --accent-2: #4f9cff;
+  --bg: #0b0a2b;
+  --sidebar: #090824;
+  --surface: #16143f;
+  --surface-2: #221f5a;
+  --accent: #8b5cf6;
+  --accent-2: #5b8cff;
   --accent-soft: #5a49c8;
-  --accent-text: #b4a8ff;
+  --accent-text: #c9bcff;
   --on-accent: #ffffff;
-  --heading: #d4cdff;
-  --text: #e8e6fa;
-  --text-muted: #aeaad6;
-  --border: #2a2e5a;
-  --border-strong: #6c71b0;
-  --focus: #a99bff;
+  --heading: #f1efff;
+  --text: #f1efff;
+  --text-muted: #b9b4e8;
+  --border: #302d78;
+  --border-strong: #7570c0;
+  --focus: #b4a8ff;
   --danger: #ff8a93;
-  --reading-bg: #141731;
-  --reading-text: #e8e6fa;
-  --grad-a: #6d4aff;
-  --grad-b: #3f6fe8;
+  --reading-bg: #12113a;
+  --reading-text: #ece9ff;
+  --grad-a: #6a3df0;
+  --grad-b: #8a45e0;
   --grad-accent: linear-gradient(135deg, var(--grad-a) 0%, var(--grad-b) 100%);
-  --grad-heading: linear-gradient(90deg, #d4cdff 0%, #9fd0ff 100%);
-  --glow: radial-gradient(1000px 520px at 8% -10%, rgb(124 92 255 / 0.28), transparent 60%),
-          radial-gradient(900px 480px at 100% 0%, rgb(79 156 255 / 0.18), transparent 55%);
+  --grad-heading: linear-gradient(90deg, #b49cff 0%, #7fb4ff 100%);
+  --glass: rgb(26 22 80 / 0.55);
+  --scrim: linear-gradient(180deg, rgb(11 10 43 / 0.15), rgb(11 10 43 / 0.7) 70%);
+  --art-opacity: 1;
+  --shadow-card: 0 10px 40px -14px rgb(0 0 0 / 0.6);
 }

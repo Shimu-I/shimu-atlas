@@ -1,23 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
-import { Sidebar } from "./Sidebar";
+import art from "../../assets/aurora-book.webp";
+import { Sidebar, type SidebarMode } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { BottomNav, Drawer } from "./MobileNav";
 import { CommandPalette } from "./CommandPalette";
 
-function loadCollapsed() {
-  try { return localStorage.getItem("atlas-sidebar") === "collapsed"; } catch { return false; }
+function loadMode(): SidebarMode {
+  try {
+    const v = localStorage.getItem("atlas-sidebar");
+    if (v === "rail" || v === "hidden" || v === "open") return v;
+    if (v === "collapsed") return "rail";
+  } catch { /* ignore */ }
+  return "open";
 }
 
 export function AppShell({ username, onSignOut }: { username?: string; onSignOut?: () => void }) {
-  const [collapsed, setCollapsed] = useState(loadCollapsed);
+  const [mode, setModeState] = useState<SidebarMode>(loadMode);
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
 
-  const toggleSidebar = () => setCollapsed((c) => {
-    try { localStorage.setItem("atlas-sidebar", c ? "open" : "collapsed"); } catch { /* ignore */ }
-    return !c;
-  });
+  const setMode = (m: SidebarMode) => {
+    setModeState(m);
+    try { localStorage.setItem("atlas-sidebar", m); } catch { /* ignore */ }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -32,11 +38,12 @@ export function AppShell({ username, onSignOut }: { username?: string; onSignOut
 
   return (
     <div className="flex min-h-dvh">
+      <div aria-hidden className="app-bg" style={{ "--art": `url(${art})` } as React.CSSProperties} />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2">Skip to content</a>
-      <Sidebar collapsed={collapsed} onToggle={toggleSidebar} />
+      <Sidebar mode={mode} onMode={setMode} />
       <div className="min-w-0 flex-1">
-        <TopBar username={username} onSearch={() => setPalette(true)} />
-        <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-8">
+        <TopBar username={username} onSearch={() => setPalette(true)} sidebarHidden={mode === "hidden"} onShowSidebar={() => setMode("open")} />
+        <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-4 md:px-8 md:pb-12">
           <Outlet />
         </main>
       </div>

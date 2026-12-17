@@ -10,7 +10,7 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Database: [docs/DATA
 
 ## Look and feel
 
-The interface uses the **Midnight Indigo** palette: a deep indigo base with violet-to-blue gradient accents (buttons, headings, icons, soft background glow). DM Serif Display is used for headings and DM Sans for the interface; book reading uses Source Serif 4. There is a light and a dark theme, and every text and background pairing is checked against WCAG AA (`npm run check:contrast`).
+The interface uses the **Aurora** look: deep indigo space background with the owner's glowing-book artwork, glass cards, and violet-to-blue gradients. Poppins is used for headings and Inter for the interface; the sidebar can be full, icons only, or hidden; book reading uses Source Serif 4. There is a light and a dark theme, and every text and background pairing is checked against WCAG AA (`npm run check:contrast`).
 
 | Light | Dark |
 |-------|------|
@@ -78,8 +78,8 @@ Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks y
 ## Tests
 
 ```bash
-source .venv/bin/activate && python -m pytest      # backend: 79 tests (SQLite, no Docker needed)
-cd frontend && npm test                          # frontend: 52 tests
+source .venv/bin/activate && python -m pytest      # backend: 83 tests (SQLite, no Docker needed)
+cd frontend && npm test                          # frontend: 55 tests
 ```
 
 ## Your data and backups

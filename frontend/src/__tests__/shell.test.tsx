@@ -9,7 +9,7 @@ import { ThemeProvider } from "../lib/theme";
 import { NAV } from "../lib/nav";
 
 function renderApp(path = "/", onSignOut = vi.fn()) {
-  render(
+  const utils = render(
     <ThemeProvider>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -21,7 +21,7 @@ function renderApp(path = "/", onSignOut = vi.fn()) {
       </MemoryRouter>
     </ThemeProvider>,
   );
-  return onSignOut;
+  return Object.assign(utils, { onSignOut });
 }
 
 beforeEach(() => { document.documentElement.dataset.theme = "light"; });
@@ -32,16 +32,16 @@ describe("navigation", () => {
     const nav = screen.getAllByRole("navigation", { name: "Main" })[0];
     for (const label of ["Home", "My Library", "Reading", "My Notes", "Knowledge Explorer", "AI Assistant",
       "Career Intelligence", "Learning Recommendations", "Projects", "Analytics", "Settings"]) {
-      expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
+      expect(within(nav).getByRole("link", { name: new RegExp(`^${label}`) })).toBeInTheDocument();
     }
   });
 
   it("navigates and marks the current page", async () => {
     renderApp();
     const nav = screen.getAllByRole("navigation", { name: "Main" })[0];
-    await userEvent.click(within(nav).getByRole("link", { name: "Analytics" }));
+    await userEvent.click(within(nav).getByRole("link", { name: /^Analytics/ }));
     expect(screen.getByRole("heading", { level: 1, name: "Analytics" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Analytics" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: /^Analytics/ })).toHaveAttribute("aria-current", "page");
   });
 
   it("has a skip link and a breadcrumb on inner pages", () => {
@@ -70,7 +70,7 @@ describe("command palette", () => {
   });
 
   it("can sign out", async () => {
-    const onSignOut = renderApp();
+    const { onSignOut } = renderApp();
     await userEvent.keyboard("{Control>}k{/Control}");
     await userEvent.type(screen.getByRole("combobox"), "sign out");
     await userEvent.keyboard("{Enter}");
@@ -88,15 +88,57 @@ describe("theme", () => {
 });
 
 describe("honest empty states", () => {
-  it("dashboard shows no invented numbers or books", () => {
+  it("home shows zeros and an add prompt for an empty library, no invented numbers", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      continue_reading: null, today_seconds: 0, streak_days: 0, in_progress: 0, total_books: 0, tracking: false, recent: [],
+    }), { status: 200 })));
     renderApp();
-    expect(screen.getByText("No book in progress")).toBeInTheDocument();
-    expect(screen.getByText("No notes yet")).toBeInTheDocument();
-    expect(screen.queryByText(/\d+%/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Your library is empty/)).toBeInTheDocument();
+    expect(screen.getByText("0 min")).toBeInTheDocument();
+    expect(screen.getByText("0 days")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("home shows the real book, page and percent being read", async () => {
+    const book = { id: 7, title: "Real Book", authors: ["A. Author"], has_cover: false };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      continue_reading: { book, page: 25, page_count: 100 }, today_seconds: 2700, streak_days: 1, in_progress: 1,
+      total_books: 1, tracking: true, recent: [book],
+    }), { status: 200 })));
+    renderApp();
+    expect(await screen.findByText("Page 25 of 100")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
+    expect(screen.getByText("45 min")).toBeInTheDocument();
+    expect(screen.getByText("1 day")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Real Book/ }).length).toBeGreaterThan(1);
+    vi.unstubAllGlobals();
   });
 
   it("analytics page says nothing is back-filled", () => {
     renderApp("/analytics");
     expect(screen.getByText(/nothing is back-filled or invented/i)).toBeInTheDocument();
+  });
+});
+
+describe("sidebar states", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("collapses to icons, hides, and comes back from the top bar", async () => {
+    renderApp();
+    expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar to icons" }));
+    expect(localStorage.getItem("atlas-sidebar")).toBe("rail");
+    await userEvent.click(screen.getByRole("button", { name: "Hide sidebar" }));
+    expect(screen.queryByRole("complementary", { name: "Sidebar" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show sidebar" }));
+    expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeInTheDocument();
+    expect(localStorage.getItem("atlas-sidebar")).toBe("open");
+  });
+
+  it("remembers a hidden sidebar after a reload", () => {
+    localStorage.setItem("atlas-sidebar", "hidden");
+    renderApp();
+    expect(screen.queryByRole("complementary", { name: "Sidebar" })).not.toBeInTheDocument();
   });
 });

@@ -32,13 +32,14 @@ describe("when the server cannot be reached (laptop asleep, Tailscale off)", () 
       if (!up) throw new TypeError("Failed to fetch");
       const path = String(input);
       if (path.includes("/api/auth/me")) return new Response(JSON.stringify({ id: 1, username: "shimu" }), { status: 200 });
+      if (path.includes("/api/dashboard")) return new Response(JSON.stringify({ continue_reading: null, today_seconds: 0, streak_days: 0, in_progress: 0, total_books: 0, tracking: false, recent: [] }), { status: 200 });
       return new Response(JSON.stringify({}), { status: 200 });
     }));
     renderApp();
     await screen.findByRole("button", { name: "Try again" });
     up = true;
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Keep exploring knowledge" })).toBeInTheDocument();
   });
 });
 
@@ -47,10 +48,11 @@ describe("login switched off", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes("/api/auth/me"))
         return new Response(JSON.stringify({ id: 1, username: "owner", auth_required: false }), { status: 200 });
+      if (String(input).includes("/api/dashboard")) return new Response(JSON.stringify({ continue_reading: null, today_seconds: 0, streak_days: 0, in_progress: 0, total_books: 0, tracking: false, recent: [] }), { status: 200 });
       return new Response(JSON.stringify({}), { status: 200 });
     }));
     renderApp();
-    expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Keep exploring knowledge" })).toBeInTheDocument();
     expect(screen.queryByText("owner")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();

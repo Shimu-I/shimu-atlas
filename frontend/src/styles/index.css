@@ -1,6 +1,7 @@
 @import "tailwindcss";
-@import "@fontsource-variable/dm-sans";
-@import "@fontsource/dm-serif-display";
+@import "@fontsource-variable/inter";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
 @import "@fontsource/source-serif-4/400.css";
 @import "@fontsource/source-serif-4/600.css";
 @import "./tokens.css";
@@ -23,11 +24,11 @@
   --color-line: var(--border);
   --color-line-strong: var(--border-strong);
   --color-danger: var(--danger);
-  --font-sans: "DM Sans Variable", system-ui, sans-serif;
-  --font-display: "DM Serif Display", Georgia, serif;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Poppins", system-ui, sans-serif;
   --font-reading: "Source Serif 4", Georgia, serif;
-  --radius-control: 6px;
-  --radius-panel: 8px;
+  --radius-control: 12px;
+  --radius-panel: 20px;
 }
 
 html { color-scheme: light; }
@@ -35,8 +36,7 @@ html[data-theme="dark"] { color-scheme: dark; }
 
 body {
   margin: 0;
-  background: var(--glow), var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -68,3 +68,25 @@ button, a, select, input, textarea { touch-action: manipulation; }
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+@utility glass {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(14px);
+}
+@utility glass-flat {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+}
+
+/* Fixed page background: the aurora artwork, anchored top-right, softened by a scrim. */
+.app-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.app-bg::before {
+  content: ""; position: absolute; inset: 0;
+  background: var(--art) right top / cover no-repeat;
+  opacity: var(--art-opacity);
+}
+.app-bg::after { content: ""; position: absolute; inset: 0; background: var(--scrim); }
