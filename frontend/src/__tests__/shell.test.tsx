@@ -121,6 +121,13 @@ describe("honest empty states", () => {
   });
 });
 
+describe("statDuration", () => {
+  it("never shows 0 min when some reading happened", async () => {
+    const { statDuration } = await import("../lib/dashboard");
+    expect([0, 13, 60, 2700, 8100].map(statDuration)).toEqual(["0 min", "<1 min", "1 min", "45 min", "2 h 15 min"]);
+  });
+});
+
 describe("sidebar states", () => {
   beforeEach(() => localStorage.clear());
 

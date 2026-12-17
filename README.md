@@ -5,8 +5,8 @@
 A local-first personal library, PDF reader, notes system and (later) AI research assistant.
 Single user, runs on your own machine, no paid APIs. Personal data (`data/`, PDFs, databases, `.env`) is git-ignored.
 
-**Status:** Phase 1d — you can read your books inside Atlas, select text, bookmark pages, and it remembers your page and your real reading time on every device. A dashboard with real data is next (1e).
-Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Database: [docs/DATABASE.md](docs/DATABASE.md). Design: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Recommendation design: [docs/RECOMMENDATION_DESIGN.md](docs/RECOMMENDATION_DESIGN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
+**Status:** Phase 1 (library, reader, Home) is built. You can add PDFs, read them inside Atlas, select text, bookmark pages, and it remembers your page and your real reading time on every device. Home shows what you are reading, today's reading time, your streak and your newest books, all from real data. Next: notes (Phase 2), then the AI assistant (Phase 3). What is done and what is not: [TASKS.md](TASKS.md).
+Design: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Performance: [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Database: [docs/DATABASE.md](docs/DATABASE.md). Analytics plan: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md). Recommendation design: [docs/RECOMMENDATION_DESIGN.md](docs/RECOMMENDATION_DESIGN.md). Progress: [TASKS.md](TASKS.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
 
 ## Look and feel
 
@@ -20,6 +20,8 @@ Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.m
 
 ## What works today
 
+- **Home:** a *Continue reading* card with your real page and progress, quick actions (Add Book, Open Library), your reading time today, your streak (days with at least one minute of real reading) and the books in progress, plus a *Recently added* shelf. A new library shows zeros, never made-up numbers. *Ask AI* is greyed out until Phase 3.
+- **Fast:** pages you have already seen open instantly from memory and refresh quietly in the background, screens load when you point at them, and the PDF engine only loads when you open a book. Measured numbers: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Add books** by uploading PDFs (several at a time, or drag and drop). Atlas reads the title, author, page count and a cover from the file itself, and you can correct any detail afterwards. If a PDF has no title inside it, Atlas reads file names written as `Title - Author.pdf` (and removes download-site prefixes such as `OceanofPDF.com`).
 - **No duplicate files:** every PDF is identified by its SHA-256 fingerprint, so adding the same file twice (even renamed) is refused with a link to the existing book.
 - **Safe uploads:** only real PDFs are accepted (checked by content, not file name); damaged, password-protected and oversized files are rejected with a clear reason, and nothing is left behind.
@@ -42,7 +44,18 @@ Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.m
 
 - **Honest reading time:** only *active* time counts: the tab must be visible and you must have done something (turned a page, scrolled, selected text) in the last minute, and a session ends after 5 idle minutes. A book left open overnight adds nothing. The server also refuses time that grows faster than the clock.
 
-Not built yet: highlights and notes on the text (Phase 2), a live dashboard (1e), and the career filter (careers arrive in Phase 4).
+Not built yet (the menu marks these *Soon*): notes and highlights (Phase 2), the knowledge explorer and AI assistant (Phase 3), career intelligence (Phase 4), learning recommendations (Phase 5), projects and analytics (Phase 6).
+
+## Roadmap
+
+| Phase | What | State |
+|-------|------|-------|
+| 1 | Library, PDF reader, Home, phone install, PostgreSQL, Aurora design, speed pass | Built; waiting for your real-phone and real-PDF test |
+| 2 | Notes and highlights | Next |
+| 3 | Ask your books (search and AI answers with page citations) | Planned |
+| 4 | Career intelligence | Planned |
+| 5 | Learning recommendations ([design](docs/RECOMMENDATION_DESIGN.md)) | Designed, needs 3 answers from you |
+| 6 | Projects and analytics ([plan](docs/ANALYTICS_PLAN.md)) | Planned |
 
 ## Setup (Ubuntu)
 
@@ -56,8 +69,8 @@ bash scripts/start.sh
 
 `scripts/start.sh` does everything: on the first run it creates `.env` with a random database password, starts PostgreSQL in Docker, builds the app, applies database migrations, and serves Atlas on one port.
 
-Open http://127.0.0.1:8000/api/health, or http://127.0.0.1:8000/docs for the API explorer.
-The server binds to `127.0.0.1` only. Remote access will go through Tailscale (Phase 7).
+Then open http://127.0.0.1:8000 (the app), or http://127.0.0.1:8000/docs for the API explorer.
+The server binds to `127.0.0.1` only. To use it on your phone, see [docs/PHONE_ACCESS.md](docs/PHONE_ACCESS.md) (private Tailscale network).
 
 ## Frontend
 
@@ -79,7 +92,7 @@ Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks y
 
 ```bash
 source .venv/bin/activate && python -m pytest      # backend: 83 tests (SQLite, no Docker needed)
-cd frontend && npm test                          # frontend: 61 tests
+cd frontend && npm test                          # frontend: 62 tests
 ```
 
 ## Your data and backups
