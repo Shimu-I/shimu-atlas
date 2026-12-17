@@ -1,6 +1,7 @@
 @import "tailwindcss";
-@import "@fontsource-variable/dm-sans";
-@import "@fontsource/dm-serif-display";
+@import "@fontsource-variable/inter";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
 @import "@fontsource/source-serif-4/400.css";
 @import "@fontsource/source-serif-4/600.css";
 @import "./tokens.css";
@@ -13,6 +14,7 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
   --color-accent-soft: var(--accent-soft);
   --color-accent-text: var(--accent-text);
   --color-on-accent: var(--on-accent);
@@ -22,11 +24,11 @@
   --color-line: var(--border);
   --color-line-strong: var(--border-strong);
   --color-danger: var(--danger);
-  --font-sans: "DM Sans Variable", system-ui, sans-serif;
-  --font-display: "DM Serif Display", Georgia, serif;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Poppins", system-ui, sans-serif;
   --font-reading: "Source Serif 4", Georgia, serif;
-  --radius-control: 6px;
-  --radius-panel: 8px;
+  --radius-control: 12px;
+  --radius-panel: 20px;
 }
 
 html { color-scheme: light; }
@@ -49,3 +51,48 @@ body {
 }
 
 dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+
+/* Phones: iOS Safari zooms the page when a field is focused unless its text is at least 16px. */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
+}
+html { -webkit-text-size-adjust: 100%; }
+button, a, select, input, textarea { touch-action: manipulation; }
+
+/* Gradient helpers. The text variant keeps a solid colour fallback. */
+@utility bg-brand { background-image: var(--grad-accent); }
+@utility text-gradient {
+  color: var(--heading);
+  background-image: var(--grad-heading);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@utility glass {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(14px);
+}
+@utility glass-flat {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+}
+
+/* Fixed page background: the aurora artwork, anchored top-right, softened by a scrim. */
+.app-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.app-bg::before {
+  content: ""; position: absolute; inset: 0;
+  background: var(--art) right top / cover no-repeat;
+  opacity: var(--art-opacity);
+}
+.app-bg::after { content: ""; position: absolute; inset: 0; background: var(--scrim); }
+
+/* Soft cross-fade between screens (browsers without support just switch instantly). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.16s; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

@@ -1,3 +1,5 @@
+import { clearCache } from "./cache";
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public data: Record<string, unknown> = {}) {
     super(message);
@@ -28,5 +30,6 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, messageFrom((data as { detail?: unknown }).detail), data as Record<string, unknown>);
+  if ((rest.method ?? "GET").toUpperCase() !== "GET") clearCache();
   return data as T;
 }

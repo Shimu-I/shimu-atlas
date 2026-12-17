@@ -1,45 +1,59 @@
-/* Shimu Atlas design tokens — "Cherry Blossom" palette.
-   Source palette:  Raisin Black #2B181E · Silver Pink #C8A8B6 · Desert Sand #ECC3A5
-                    New York Pink #D88084 · Deep Puce #A65665
-   Text pairings follow the palette card (heading colour per swatch): pink on Raisin Black,
-   plum on Silver Pink, navy on Desert Sand, maroon on New York Pink, peach on Deep Puce.
-   Values marked "derived" are tints/shades made for readability; they are not in the card. */
+/* Shimu Atlas design tokens: "Aurora" (deep indigo space, violet to blue gradient, glass cards).
+   Every text/background pair is checked by `npm run check:contrast`. */
 :root {
-  --bg: #f9efe6;            /* derived: light tint of Desert Sand */
-  --sidebar: #ecc3a5;       /* Desert Sand */
-  --surface: #fffaf5;       /* derived */
-  --surface-2: #f4e0d0;     /* derived */
-  --accent: #a65665;        /* Deep Puce */
-  --accent-soft: #d88084;   /* New York Pink */
-  --accent-text: #843a4a;   /* derived: darker Deep Puce for text on light */
-  --on-accent: #fff3e8;     /* derived: pale peach, pairs with Deep Puce */
-  --heading: #1c3247;       /* navy, the card's heading colour on Desert Sand */
-  --text: #2b181e;          /* Raisin Black */
-  --text-muted: #6a4a57;    /* derived */
-  --border: #e0c6b4;
-  --border-strong: #9a7685;
-  --focus: #8c3f50;
-  --danger: #a3261f;
-  --reading-bg: #fdf6ef;
-  --reading-text: #2b181e;
+  --bg: #f4f1ff;
+  --sidebar: #ebe6ff;
+  --surface: #ffffff;
+  --surface-2: #eee9ff;
+  --accent: #5b3fe0;
+  --accent-2: #3f6fe8;
+  --accent-soft: #8b7cf6;
+  --accent-text: #4b30c4;
+  --on-accent: #ffffff;
+  --heading: #26195f;
+  --text: #14122b;
+  --text-muted: #504d78;
+  --border: #d9d3f5;
+  --border-strong: #7f7aae;
+  --focus: #5b3fe0;
+  --danger: #b4232a;
+  --reading-bg: #fbfaff;
+  --reading-text: #14122b;
+  --grad-a: #6a3df0;
+  --grad-b: #4a55e0;
+  --grad-accent: linear-gradient(135deg, var(--grad-a) 0%, var(--grad-b) 100%);
+  --grad-heading: linear-gradient(90deg, #5b3fe0 0%, #3f6fe8 100%);
+  --glass: rgb(255 255 255 / 0.72);
+  --scrim: linear-gradient(180deg, rgb(244 241 255 / 0.55), rgb(244 241 255 / 0.92) 60%);
+  --art-opacity: 0.35;
+  --shadow-card: 0 8px 30px -12px rgb(60 40 160 / 0.25);
 }
 
 [data-theme="dark"] {
-  --bg: #2b181e;           /* Raisin Black */
-  --sidebar: #231319;      /* derived: deeper Raisin Black */
-  --surface: #38232b;      /* derived */
-  --surface-2: #442d36;    /* derived */
-  --accent: #d88084;       /* New York Pink */
-  --accent-soft: #a65665;  /* Deep Puce */
-  --accent-text: #e39eb1;  /* the card's pink heading colour on Raisin Black */
-  --on-accent: #2b181e;    /* Raisin Black on New York Pink */
-  --heading: #e39eb1;
-  --text: #e5dade;         /* the card's value colour on Raisin Black */
-  --text-muted: #c8a8b6;   /* Silver Pink */
-  --border: #4d343e;
-  --border-strong: #92707e;
-  --focus: #e39eb1;
-  --danger: #ff9a8a;
-  --reading-bg: #301c23;
-  --reading-text: #e5dade;
+  --bg: #0b0a2b;
+  --sidebar: #090824;
+  --surface: #16143f;
+  --surface-2: #221f5a;
+  --accent: #8b5cf6;
+  --accent-2: #5b8cff;
+  --accent-soft: #5a49c8;
+  --accent-text: #c9bcff;
+  --on-accent: #ffffff;
+  --heading: #f1efff;
+  --text: #f1efff;
+  --text-muted: #b9b4e8;
+  --border: #302d78;
+  --border-strong: #7570c0;
+  --focus: #b4a8ff;
+  --danger: #ff8a93;
+  --reading-bg: #12113a;
+  --reading-text: #ece9ff;
+  --grad-a: #6a3df0;
+  --grad-b: #8a45e0;
+  --grad-accent: linear-gradient(135deg, var(--grad-a) 0%, var(--grad-b) 100%);
+  --grad-heading: linear-gradient(90deg, #b49cff 0%, #7fb4ff 100%);
+  --glass: rgb(26 22 80 / 0.55);
+  --scrim: linear-gradient(180deg, rgb(11 10 43 / 0.15), rgb(11 10 43 / 0.7) 70%);
+  --art-opacity: 1;
+  --shadow-card: 0 10px 40px -14px rgb(0 0 0 / 0.6);
 }

@@ -33,3 +33,68 @@
 - `Completed` can only be set by the user via PATCH; every status change writes a `status_events` row (no row when nothing changed).
 - Verification: tests were mutation-checked (deliberately breaking dedupe and status logging makes them fail). A real-browser run uploaded PDFs, hit duplicate and fake-file errors, searched, edited, deleted, and confirmed no horizontal overflow at 360/390/768/1024/1440 in both themes. Files on disk matched database rows after a delete.
 - Decision: category is free text backed by a table (type a new one, or pick an existing one) instead of a fixed list.
+
+## Recommendation design and dependency check
+- PRs #1–#3 merged into `setup/init`; `main` created from the merged commit. Changing the default branch and repository visibility is not possible from this connection and must be done in GitHub settings.
+- Dependency audit: all frameworks were already latest except patch releases; updated lucide-react 1.84.0, SQLAlchemy 2.1.9, uvicorn 0.55.0. All tests and the build pass afterwards.
+- Wrote docs/RECOMMENDATION_DESIGN.md: content-based filtering with a Rocchio taste profile, MMR for variety, Thompson-sampling exploration from accept/dismiss/postpone, rule-based fallback under a data threshold, and a leave-one-out evaluation plan with explicit limits. No engine code yet.
+
+## Phone access
+- One process serves API and app (`backend/api/spa.py`). Real files are served as-is; extension-less unknown paths return index.html (deep links); missing files with an extension are a real 404; `/api/*` is never answered with the app. Path traversal attempts are tested. HEAD works (found by a real `curl -I` probe, not by the unit tests, and then fixed).
+- Strict CSP on app pages only (no inline scripts; the theme bootstrap moved to `/theme-init.js`). Not applied to API/PDF responses so PDF viewers are unaffected.
+- Service worker: caches only the app shell and hashed assets; ignores `/api/`, non-GET and cross-origin requests. The privacy test runs the real worker code in a sandbox and was mutation-checked (removing the guard makes it fail).
+- Phone details: fields forced to 16px on touch devices (iOS otherwise zooms), all primary taps at least 44px, offline screen rewritten for non-developers with a working Try again.
+- Verification: 60 backend + 39 frontend tests; emulated Pixel 7 and iPhone 14 against the production server (installability reported clean by Chrome, offline behaviour, Cache Storage holds 0 entries under /api, no CSP violations or console errors, no overflow). Not tested on a real device or real Tailscale.
+- A test script initially re-applied the light theme on every page load and made the dark screenshot look light; fixed the script and re-verified dark mode properly.
+- Housekeeping: stopped tracking `tsconfig.tsbuildinfo`.
+
+## No login, indigo theme (owner feedback)
+- First real run on the owner's machine found two things my workspace had hidden: `.gitignore` rule `models/` also ignored `backend/models`, so a fresh clone could not start (fixed in PR #6, rule anchored to `/models/`); and the pink/red theme was disliked.
+- Login is now off by default: `require_user` returns an implicit `owner` user whose password hash can never verify, so nobody can sign in as it even if login is later enabled. `ATLAS_AUTH_REQUIRED=true` restores the old behaviour (all earlier auth tests still run with it on).
+- Theme: Midnight Indigo tokens, gradient helpers (`bg-brand`, `text-gradient`), glow background, regenerated icons and favicon. The contrast check now also covers both gradient button ends (white label); gradient end colours were tuned to pass.
+- Verified: 62 backend + 40 frontend tests, contrast check, production build, real-browser screenshots in both themes with no console errors and no password field.
+
+## File-name fallback
+- Owner's PDFs are named `Title - Author.pdf`. When the PDF has no embedded title or author, the title and author are now taken from the file name (site prefixes and a trailing `(Year)` removed). If the part after the last ` - ` does not look like a name, nothing is split, so no author is invented. Embedded metadata always wins.
+- Only the owner's `.pdf.txt` text extractions were available, so covers and embedded metadata of the real books are still untested.
+
+## 1d reader (part 1)
+- Progress is one row per book with a `revision`. The client sends the last revision it saw; a mismatch returns 409 with the current state, so a phone that was offline cannot overwrite newer laptop progress. The reader shows "Go to page N / Stay here" instead of jumping unexpectedly.
+- Saving is debounced (0.8 s after the page stops changing) and flushed with `keepalive` when the tab is hidden or closed. If the network is down the page is kept and retried on the next change.
+- Reading never sets *Completed*. First save moves *Not started* to *Reading* and logs a status event; other statuses are left alone.
+- pdf.js 6.5 (latest) is bundled; its worker is served from /assets as a module and works under the strict CSP. Pages are drawn on a canvas capped at 2x pixel density.
+- Real-browser check (desktop and 390px phone, production build, 12-page test PDF): text drawn, arrow keys, jump to page, progress saved and resumed after reload, conflict banner and jump, zoom, no horizontal overflow, all tap targets at least 44px, no console errors apart from the expected 409.
+- Not done on purpose: text selection layer, bookmarks, reading-time sessions, pdf.js CJK character maps (rare scripts may render with fallback fonts). Real books not yet tried.
+
+## PostgreSQL (owner's choice)
+- I first recommended staying on SQLite for a one-user app. The owner asked for a strong, full database, so Atlas moved to PostgreSQL 18 with pgvector in Docker (published image `pgvector/pgvector:pg18`, mounted at `/var/lib/postgresql` as the PostgreSQL 18 images expect, data in a named volume so it is safe on the owner's Windows-formatted project disk). Port 5433 on 127.0.0.1 to avoid clashing with a system PostgreSQL.
+- Code changes were small: engine per dialect (`pool_pre_ping` for PostgreSQL), Alembic batch mode only for SQLite, case-insensitive search via `ilike` (PostgreSQL `LIKE` is case-sensitive), `psycopg 3` driver, `postgresql://` URLs rewritten to `postgresql+psycopg://`.
+- Test suite runs on both: `ATLAS_TEST_DATABASE_URL=postgresql://... pytest` wipes that database per test. 74 pass on SQLite; 73 pass + 1 SQLite-only skipped on PostgreSQL 16.
+- New tests found a real bug (present on SQLite too): two simultaneous uploads of the same file made the loser return 500 and delete the winner's stored PDF. The unique SHA-256 constraint now yields a clean 409 and files are never deleted by the loser.
+- Backup drill findings, all fixed: restore exit code non-zero on a harmless warning aborted the file restore (now judged by row counts); two backups within one second overwrote each other (now staged and uniquely named); a backup could succeed with PDFs missing (now refused).
+- First-run UX: `scripts/start.sh` writes a random database password into `.env` (git-ignored).
+- Not verified: the Docker image and compose on the owner's laptop; PostgreSQL 18 and pgvector themselves.
+
+## 1d part 2: bookmarks, text selection, reading time
+- `bookmarks` (unique per book and page) and `reading_sessions` (client-made UUID `event_id`, so retries never double-count; matches ANALYTICS_PLAN) in migration 0004 (autogenerated, checked by the migrations-match-models test).
+- Reading time is recorded only when ACTIVE (tab visible + activity in the last 60 s; session ends after 5 idle minutes), by `ActiveTimer` (pure logic, unit-tested with a fake clock). The server does not trust the client: a new session may claim at most 30 s, and later reports may grow by at most the real elapsed time + 5 s, never decrease. Tested with absurd values.
+- Text layer: pdf.js `TextLayer` over the canvas with only the text-layer CSS copied from pdf.js (no global styles). Checked in a real browser: text selects, and its position relative to the page is identical at two zoom levels.
+- Bug found by testing in a real browser and fixed: the "save on close" handler was wired to `pagehide` but checked `visibilityState === "hidden"`, which is still "visible" during pagehide, so the last seconds of time and the last page were lost on a full navigation. This also affected the page-progress save from the first reader version. After the fix: an 8 s visit closed by navigation saves exactly 8 s; a hidden tab saves 0 s.
+- Deleting a book deletes its bookmarks and reading sessions (needed by the foreign keys); that history is lost with the book.
+- Phone layout: zoom buttons moved to the bottom bar so the title keeps room next to Fit, Bookmark and Bookmarks list; all tap targets 44 px or larger, no horizontal scroll, no console errors.
+- Not done: bookmark labels cannot be edited in the UI yet (the API supports them); no highlights or notes (Phase 2); `progress_events` (per-page-change log) not added yet.
+
+## 1e: Home with real data + Aurora redesign
+- New look from the owner's mockup and artwork: Aurora tokens (indigo, violet gradient), Poppins + Inter, glass cards, fixed background art, gradient-pill active nav, sun/moon toggle. Contrast check passes in both themes.
+- Sidebar has three states (full, icon rail, hidden) saved in the browser; unbuilt screens show a "Soon" chip. The Home page no longer pretends: "Ask AI" is disabled, and there is no bell or avatar.
+- `GET /api/dashboard?tz=<IANA zone>`: continue-reading (latest progress on a non-completed book), today's active seconds, streak (consecutive local days with at least 60 active seconds; counts from yesterday if nothing yet today), books in progress, 8 newest books. Unknown zone gives 422. Four new tests, including a streak across Dhaka local days.
+- Checked in a real browser (production build) at 1280 px and 390 px, dark and light: no console errors, no horizontal overflow. One overflow found on the phone (Continue card too wide) and fixed with `min-w-0`.
+- Test counts: backend 83 (SQLite) and 82 + 1 skipped (PostgreSQL 16); frontend 55.
+- Note: a sandbox reset lost the first attempt at this redesign before it was committed; this is a rebuild.
+- Not verified: the real phone, Docker, and the owner's own PDFs.
+
+## Performance pass
+- See `docs/PERFORMANCE.md` for what changed and the before/after numbers. Main JavaScript 780 kB to 308 kB; second visit to Library 142 ms to 41 ms; back from a book 119 ms to 18 ms (80 ms simulated network delay).
+- Chose a small in-memory cache (about 50 lines, unit-tested) over adding TanStack Query: no extra dependency, nothing is kept on disk, and invalidation is simple (any write empties it).
+- Measuring first changed the plan: on localhost everything was already fast, so numbers were taken with added latency, which is what a phone over Tailscale experiences. A first version of the timing script was wrong (it waited an extra 50 ms and mis-timed the back button); it was fixed before any conclusion was drawn.
+- Checked in a real browser: Reader still opens, draws page 1 with its text layer, and turns to page 2 with no console errors after code splitting; phone and desktop screens show no overflow.

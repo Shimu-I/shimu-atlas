@@ -1,7 +1,9 @@
+import uuid
 from datetime import datetime
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session
@@ -189,3 +191,145 @@ def get_file(book_id: int, request: Request, db: Session = Depends(get_db)):
 @router.get("/categories")
 def categories(db: Session = Depends(get_db)) -> list[dict]:
     return [{"name": n, "count": c} for n, c in svc.list_categories(db)]
+
+
+class ProgressOut(BaseModel):
+    page: int
+    revision: int
+    page_count: int
+    updated_at: datetime
+
+
+class ProgressIn(BaseModel):
+    page: int = Field(ge=1)
+    revision: int = Field(ge=0, description="Last revision this device saw; 0 if it has none")
+
+
+def _progress_out(db: Session, book_id: int, row) -> ProgressOut:
+    f = svc.files_for(db, [book_id]).get(book_id)
+    return ProgressOut(page=row.page, revision=row.revision,
+                       page_count=f.page_count if f else row.page, updated_at=row.updated_at)
+
+
+@router.get("/books/{book_id}/progress", response_model=ProgressOut | None)
+def get_progress(book_id: int, db: Session = Depends(get_db)):
+    _get_or_404(db, book_id)
+    row = svc.get_progress(db, book_id)
+    return _progress_out(db, book_id, row) if row else None
+
+
+@router.put("/books/{book_id}/progress", response_model=ProgressOut)
+def put_progress(book_id: int, body: ProgressIn, db: Session = Depends(get_db)):
+    book = _get_or_404(db, book_id)
+    try:
+        row = svc.save_progress(db, book, body.page, body.revision)
+    except svc.ProgressConflict as e:
+        out = _progress_out(db, book_id, e.current)
+        return JSONResponse(status_code=409, content={"detail": str(e), "current": out.model_dump(mode="json")})
+    except svc.LibraryError as e:
+        raise HTTPException(422, str(e)) from e
+    return _progress_out(db, book_id, row)
+
+
+# ---------------------------------------------------------------- bookmarks and reading time
+
+class BookmarkOut(BaseModel):
+    id: int
+    page: int
+    label: str | None
+    created_at: datetime
+
+
+class BookmarkIn(BaseModel):
+    page: int = Field(ge=1)
+    label: str | None = Field(default=None, max_length=120)
+
+
+@router.get("/books/{book_id}/bookmarks", response_model=list[BookmarkOut])
+def list_bookmarks(book_id: int, db: Session = Depends(get_db)):
+    _get_or_404(db, book_id)
+    return svc.list_bookmarks(db, book_id)
+
+
+@router.post("/books/{book_id}/bookmarks", response_model=BookmarkOut)
+def add_bookmark(book_id: int, body: BookmarkIn, response: Response, db: Session = Depends(get_db)):
+    book = _get_or_404(db, book_id)
+    try:
+        row, created = svc.add_bookmark(db, book, body.page, body.label)
+    except svc.LibraryError as e:
+        raise HTTPException(422, str(e)) from e
+    response.status_code = 201 if created else 200
+    return row
+
+
+@router.delete("/books/{book_id}/bookmarks/{bookmark_id}", status_code=204)
+def delete_bookmark(book_id: int, bookmark_id: int, db: Session = Depends(get_db)):
+    _get_or_404(db, book_id)
+    if not svc.delete_bookmark(db, book_id, bookmark_id):
+        raise HTTPException(404, "Bookmark not found")
+
+
+class SessionIn(BaseModel):
+    active_seconds: int = Field(ge=0, le=86_400)
+    page: int = Field(ge=1)
+    pages_visited: int = Field(default=1, ge=1)
+
+
+class SessionOut(BaseModel):
+    active_seconds: int
+    pages_visited: int
+
+
+@router.put("/books/{book_id}/reading-sessions/{event_id}", response_model=SessionOut)
+def put_reading_session(book_id: int, event_id: str, body: SessionIn, db: Session = Depends(get_db)):
+    book = _get_or_404(db, book_id)
+    try:
+        event_id = str(uuid.UUID(event_id))
+    except ValueError:
+        raise HTTPException(422, "Session id must be a UUID.") from None
+    try:
+        row = svc.record_session(db, book, event_id, body.active_seconds, body.page, body.pages_visited)
+    except svc.LibraryError as e:
+        raise HTTPException(422, str(e)) from e
+    return SessionOut(active_seconds=row.active_seconds, pages_visited=row.pages_visited)
+
+
+@router.get("/books/{book_id}/reading-time")
+def get_reading_time(book_id: int, db: Session = Depends(get_db)) -> dict:
+    _get_or_404(db, book_id)
+    return svc.reading_time(db, book_id)
+
+
+class ContinueOut(BaseModel):
+    book: BookOut
+    page: int
+    page_count: int
+
+
+class DashboardOut(BaseModel):
+    continue_reading: ContinueOut | None
+    today_seconds: int
+    streak_days: int
+    in_progress: int
+    total_books: int
+    tracking: bool
+    recent: list[BookOut]
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def get_dashboard(tz: str = Query(default="UTC", max_length=64), db: Session = Depends(get_db)):
+    try:
+        zone = ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        raise HTTPException(422, "Unknown time zone.") from None
+    d = svc.dashboard(db, zone)
+    cont = None
+    if d["continue"]:
+        prog, book = d["continue"]
+        out = _serialize(db, [book])[0]
+        cont = ContinueOut(book=out, page=prog.page, page_count=out.pdf.page_count if out.pdf else prog.page)
+    return DashboardOut(
+        continue_reading=cont, today_seconds=d["today_seconds"], streak_days=d["streak_days"],
+        in_progress=d["in_progress"], total_books=d["total_books"], tracking=d["tracking"],
+        recent=_serialize(db, d["recent"]),
+    )

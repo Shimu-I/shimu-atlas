@@ -8,7 +8,7 @@ import { useTheme } from "../../lib/theme";
 interface Command { id: string; label: string; hint: string; icon: LucideIcon; run: () => void }
 
 /** Ctrl/Cmd+K. Only lists commands that work today; note and book search arrive with those modules. */
-export function CommandPalette({ open, onClose, onSignOut }: { open: boolean; onClose: () => void; onSignOut: () => void }) {
+export function CommandPalette({ open, onClose, onSignOut }: { open: boolean; onClose: () => void; onSignOut?: () => void }) {
   const navigate = useNavigate();
   const { theme, toggle } = useTheme();
   const [query, setQuery] = useState("");
@@ -18,7 +18,7 @@ export function CommandPalette({ open, onClose, onSignOut }: { open: boolean; on
   const commands = useMemo<Command[]>(() => [
     ...NAV.map((n) => ({ id: n.to, label: n.label, hint: "Go to", icon: n.icon, run: () => navigate(n.to) })),
     { id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", hint: "Appearance", icon: theme === "dark" ? Sun : Moon, run: toggle },
-    { id: "signout", label: "Sign out", hint: "Account", icon: LogOut, run: onSignOut },
+    ...(onSignOut ? [{ id: "signout", label: "Sign out", hint: "Account", icon: LogOut, run: onSignOut }] : []),
   ], [navigate, theme, toggle, onSignOut]);
 
   const results = commands.filter((c) => c.label.toLowerCase().includes(query.trim().toLowerCase()));

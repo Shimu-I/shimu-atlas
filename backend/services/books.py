@@ -3,16 +3,29 @@ import re
 import secrets
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pymupdf
 from fastapi import UploadFile
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from backend.config import Settings
 from backend.models.auth import utcnow
-from backend.models.library import Author, Book, BookAuthor, BookFile, Category, StatusEvent
+from backend.models.library import (
+    Author,
+    Book,
+    BookAuthor,
+    BookFile,
+    Bookmark,
+    Category,
+    ReadingProgress,
+    ReadingSession,
+    StatusEvent,
+)
 
 CHUNK = 1024 * 1024
 COVER_WIDTH_PX = 360
@@ -69,14 +82,40 @@ def inspect_pdf(path: Path) -> PdfInfo:
 
 
 _JUNK_TITLE = re.compile(r"(\.(pdf|docx?|indd|tex|qxd)$)|^(microsoft word|untitled)", re.I)
+# Download-site prefixes that end up in file names and sometimes in embedded titles.
+_SITE_PREFIX = re.compile(
+    r"^\W*(oceanofpdf|z-?library|zlib|libgen|pdfdrive|ebook3000|vdoc)(\.(com|org|net|pub|is))?\W*",
+    re.I,
+)
+_TRAILING_YEAR = re.compile(r"\s*[\(\[]\s*(19|20)\d{2}\s*[\)\]]\s*$")
+
+
+def _strip_site(text: str) -> str:
+    return _SITE_PREFIX.sub("", text).strip()
+
+
+def title_author_from_filename(filename: str) -> tuple[str, str | None]:
+    """'Deep Learning - Ian Goodfellow (2016).pdf' -> ('Deep Learning', 'Ian Goodfellow').
+
+    The owner's convention is 'Title - Author'. If the part after the last ' - ' does not look
+    like a person's name (more than 6 words or contains digits), nothing is split and the whole
+    cleaned name stays as the title, so a wrong guess is never invented.
+    """
+    stem = re.sub(r"_+", " ", Path(filename).stem)
+    stem = _strip_site(re.sub(r"\s+", " ", stem).strip())
+    stem = _TRAILING_YEAR.sub("", stem).strip()
+    if " - " in stem:
+        title, author = (x.strip() for x in stem.rsplit(" - ", 1))
+        if title and author and len(author.split()) <= 6 and not re.search(r"\d", author):
+            return title[:300], author[:200]
+    return (stem or "Untitled")[:300], None
 
 
 def clean_title(meta_title: str | None, filename: str) -> str:
-    t = (meta_title or "").strip()
+    t = _strip_site((meta_title or "").strip())
     if len(t) >= 3 and not _JUNK_TITLE.search(t):
         return t[:300]
-    stem = re.sub(r"[_]+", " ", Path(filename).stem).strip()
-    return (stem or "Untitled")[:300]
+    return title_author_from_filename(filename)[0]
 
 
 def split_authors(raw: str | None) -> list[str]:
@@ -132,14 +171,31 @@ def save_upload(db: Session, settings: Settings, upload: UploadFile) -> Book:
 
         filename = (upload.filename or "book.pdf")[-255:]
         book = Book(title=clean_title(info.title, filename))
+        authors = split_authors(info.author)
+        if not authors and (not info.title or book.title == title_author_from_filename(filename)[0]):
+            # No author inside the PDF: fall back to the file name, only when the title came from it too.
+            guessed = title_author_from_filename(filename)[1]
+            authors = [guessed] if guessed else []
         db.add(book)
         db.flush()
         db.add(BookFile(book_id=book.id, sha256=sha, original_filename=filename, size_bytes=size,
                         page_count=info.page_count, stored_name=f"{sha}.pdf", cover_name=cover_name))
-        _set_authors(db, book, split_authors(info.author))
+        _set_authors(db, book, authors)
         db.commit()
         db.refresh(book)
         return book
+    except IntegrityError:
+        db.rollback()
+        # Two uploads of the same file at once: the database's unique fingerprint lets exactly one win.
+        # The files on disk belong to the winner, so they must not be deleted here.
+        winner = db.exec(select(BookFile).where(BookFile.sha256 == sha)).first() if "sha" in locals() else None
+        if winner:
+            book = db.get(Book, winner.book_id)
+            raise DuplicateBook(winner.book_id, book.title if book else "an existing book") from None
+        for p in (final, cover_path):
+            if p is not None:
+                p.unlink(missing_ok=True)
+        raise
     except Exception:
         db.rollback()
         # A failed add must not leave orphan files behind.
@@ -197,8 +253,8 @@ def list_books(db: Session, *, q: str | None, status: str | None, category: str 
     if q and q.strip():
         like = _like(q.strip())
         by_author = (select(BookAuthor.book_id).join(Author, Author.id == BookAuthor.author_id)
-                     .where(Author.name.like(like, escape="\\")))
-        stmt = stmt.where(or_(Book.title.like(like, escape="\\"), Book.id.in_(by_author)))
+                     .where(Author.name.ilike(like, escape="\\")))
+        stmt = stmt.where(or_(Book.title.ilike(like, escape="\\"), Book.id.in_(by_author)))
     if status:
         stmt = stmt.where(Book.reading_status == status)
     if category:
@@ -282,6 +338,11 @@ def delete_book(db: Session, settings: Settings, book: Book) -> None:
         db.delete(f)
     for ev in db.exec(select(StatusEvent).where(StatusEvent.book_id == book.id)).all():
         db.delete(ev)
+    for rp in db.exec(select(ReadingProgress).where(ReadingProgress.book_id == book.id)).all():
+        db.delete(rp)
+    for model in (Bookmark, ReadingSession):
+        for row in db.exec(select(model).where(model.book_id == book.id)).all():
+            db.delete(row)
     for link in db.exec(select(BookAuthor).where(BookAuthor.book_id == book.id)).all():
         db.delete(link)
     db.flush()
@@ -296,3 +357,187 @@ def delete_book(db: Session, settings: Settings, book: Book) -> None:
     for c in db.exec(select(Category).where(~Category.id.in_(select(Book.category_id).where(Book.category_id.is_not(None))))).all():
         db.delete(c)
     db.commit()
+
+
+# ---------------------------------------------------------------- reading progress
+
+class ProgressConflict(LibraryError):
+    """Another device saved newer progress; carries the current state."""
+
+    def __init__(self, current: ReadingProgress):
+        super().__init__("Your progress was updated on another device.")
+        self.current = current
+
+
+class PageOutOfRange(LibraryError):
+    pass
+
+
+def get_progress(db: Session, book_id: int) -> ReadingProgress | None:
+    return db.get(ReadingProgress, book_id)
+
+
+def save_progress(db: Session, book: Book, page: int, revision: int) -> ReadingProgress:
+    """Record the page the owner is on. `revision` is the last revision this device saw (0 if none)."""
+    f = db.exec(select(BookFile).where(BookFile.book_id == book.id)).first()
+    if f is None:
+        raise LibraryError("This book has no PDF to read.")
+    if not 1 <= page <= f.page_count:
+        raise PageOutOfRange(f"Page must be between 1 and {f.page_count}.")
+    row = db.get(ReadingProgress, book.id)
+    if row is None:
+        row = ReadingProgress(book_id=book.id, page=page, revision=1)
+    else:
+        if revision != row.revision:
+            raise ProgressConflict(row)
+        row.page = page
+        row.revision += 1
+        row.updated_at = utcnow()
+    db.add(row)
+    # Starting to read moves a book out of "not started". It never marks a book completed.
+    if book.reading_status == "not_started":
+        db.add(StatusEvent(event_id=str(uuid.uuid4()), book_id=book.id,
+                           old_status="not_started", new_status="reading"))
+        book.reading_status = "reading"
+        book.updated_at = utcnow()
+        db.add(book)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+# ---------------------------------------------------------------- bookmarks
+
+def _page_count(db: Session, book: Book) -> int:
+    f = db.exec(select(BookFile).where(BookFile.book_id == book.id)).first()
+    if f is None:
+        raise LibraryError("This book has no PDF to read.")
+    return f.page_count
+
+
+def list_bookmarks(db: Session, book_id: int) -> list[Bookmark]:
+    return list(db.exec(select(Bookmark).where(Bookmark.book_id == book_id).order_by(Bookmark.page)).all())
+
+
+def add_bookmark(db: Session, book: Book, page: int, label: str | None) -> tuple[Bookmark, bool]:
+    """Returns (bookmark, created). Bookmarking a page twice keeps one bookmark (and updates its label if given)."""
+    count = _page_count(db, book)
+    if not 1 <= page <= count:
+        raise PageOutOfRange(f"Page must be between 1 and {count}.")
+    label = (label or "").strip()[:120] or None
+    row = db.exec(select(Bookmark).where(Bookmark.book_id == book.id, Bookmark.page == page)).first()
+    created = row is None
+    if row is None:
+        row = Bookmark(book_id=book.id, page=page, label=label)
+    elif label is not None:
+        row.label = label
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:           # a second device added the same page at the same moment
+        db.rollback()
+        row = db.exec(select(Bookmark).where(Bookmark.book_id == book.id, Bookmark.page == page)).first()
+        created = False
+    db.refresh(row)
+    return row, created
+
+
+def delete_bookmark(db: Session, book_id: int, bookmark_id: int) -> bool:
+    row = db.get(Bookmark, bookmark_id)
+    if row is None or row.book_id != book_id:
+        return False
+    db.delete(row)
+    db.commit()
+    return True
+
+
+# ---------------------------------------------------------------- reading sessions
+
+FIRST_REPORT_ALLOWANCE = 30   # seconds a brand-new session may claim in its first report
+JITTER_ALLOWANCE = 5          # seconds of slack on top of real elapsed time between reports
+
+
+def record_session(db: Session, book: Book, event_id: str, active_seconds: int, page: int,
+                   pages_visited: int) -> ReadingSession:
+    """Create or update one reading session. Active time can never grow faster than the clock:
+    between two reports it may increase by at most the real time elapsed (+5 s), so a buggy or
+    tampered client cannot invent reading time. Reports are idempotent and never decrease."""
+    count = _page_count(db, book)
+    if not 1 <= page <= count:
+        raise PageOutOfRange(f"Page must be between 1 and {count}.")
+    now = utcnow()
+    row = db.exec(select(ReadingSession).where(ReadingSession.event_id == event_id)).first()
+    if row is None:
+        claimed = min(max(active_seconds, 0), FIRST_REPORT_ALLOWANCE)
+        row = ReadingSession(event_id=event_id, book_id=book.id, started_at=now, ended_at=now,
+                             active_seconds=claimed, start_page=page, end_page=page,
+                             pages_visited=1)
+    else:
+        if row.book_id != book.id:
+            raise LibraryError("That session belongs to a different book.")
+        elapsed = max((now - row.ended_at).total_seconds(), 0)
+        ceiling = row.active_seconds + int(elapsed) + JITTER_ALLOWANCE
+        row.active_seconds = max(row.active_seconds, min(active_seconds, ceiling))
+        row.ended_at = now
+        row.end_page = page
+    row.pages_visited = min(max(row.pages_visited, pages_visited), count)
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:           # same session created twice at once: let the second report update it
+        db.rollback()
+        return record_session(db, book, event_id, active_seconds, page, pages_visited)
+    db.refresh(row)
+    return row
+
+
+def reading_time(db: Session, book_id: int) -> dict:
+    total, sessions, last = db.exec(
+        select(func.coalesce(func.sum(ReadingSession.active_seconds), 0),
+               func.count(ReadingSession.id), func.max(ReadingSession.ended_at))
+        .where(ReadingSession.book_id == book_id, ReadingSession.active_seconds > 0)
+    ).one()
+    return {"total_seconds": int(total), "sessions": int(sessions), "last_read_at": last}
+
+
+STREAK_MIN_SECONDS = 60
+
+
+def _local_date(naive_utc: datetime, tz: ZoneInfo):
+    return naive_utc.replace(tzinfo=UTC).astimezone(tz).date()
+
+
+def dashboard(db: Session, tz: ZoneInfo, now: datetime | None = None) -> dict:
+    """Numbers for the Home screen. Everything comes from recorded rows; nothing is estimated.
+    `now` is naive UTC (like every stored timestamp) and only exists so tests can fix the clock."""
+    now = now or utcnow()
+    today = _local_date(now, tz)
+
+    cont = db.exec(
+        select(ReadingProgress, Book).join(Book, Book.id == ReadingProgress.book_id)
+        .where(Book.reading_status != "completed")
+        .order_by(ReadingProgress.updated_at.desc(), Book.id).limit(1)
+    ).first()
+
+    rows = db.exec(
+        select(ReadingSession.ended_at, ReadingSession.active_seconds)
+        .where(ReadingSession.active_seconds > 0, ReadingSession.ended_at >= now - timedelta(days=400))
+    ).all()
+    per_day: dict = {}
+    for ended, secs in rows:
+        d = _local_date(ended, tz)
+        per_day[d] = per_day.get(d, 0) + secs
+    active_days = {d for d, secs in per_day.items() if secs >= STREAK_MIN_SECONDS}
+    cursor = today if today in active_days else today - timedelta(days=1)
+    streak = 0
+    while cursor in active_days:
+        streak += 1
+        cursor -= timedelta(days=1)
+
+    in_progress = db.exec(select(func.count()).select_from(Book).where(Book.reading_status == "reading")).one()
+    total = db.exec(select(func.count()).select_from(Book)).one()
+    recent = list(db.exec(select(Book).order_by(Book.created_at.desc(), Book.id.desc()).limit(8)).all())
+    return {
+        "continue": cont, "today_seconds": int(per_day.get(today, 0)), "streak_days": streak,
+        "in_progress": int(in_progress), "total_books": int(total), "recent": recent, "tracking": bool(rows),
+    }

@@ -1,7 +1,7 @@
 import { statusLabel } from "../../lib/books";
 
 const tone: Record<string, string> = {
-  completed: "bg-accent text-on-accent border-transparent",
+  completed: "bg-brand text-on-accent border-transparent",
   reading: "border-accent text-accent-text",
 };
 

@@ -25,11 +25,11 @@ export function PageHeader({
   title, subtitle, crumbs, actions,
 }: { title: string; subtitle?: string; crumbs?: Crumb[]; actions?: ReactNode }) {
   return (
-    <header className="mb-8 border-b border-line pb-5">
+    <header className="mb-8 pb-2">
       {crumbs && <Breadcrumbs items={crumbs} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl tracking-tight text-heading md:text-4xl">{title}</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight text-gradient md:text-4xl">{title}</h1>
           {subtitle && <p className="mt-1 max-w-prose text-muted">{subtitle}</p>}
         </div>
         {actions}

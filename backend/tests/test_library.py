@@ -209,3 +209,234 @@ def test_deleted_pdf_can_be_added_again(logged_in):
     first = upload(logged_in, data).json()
     logged_in.delete(f"/api/books/{first['id']}")
     assert upload(logged_in, data).status_code == 201
+
+
+def test_filename_title_author_split():
+    from backend.services.books import clean_title, title_author_from_filename as f
+
+    assert f("Deep Learning - Ian Goodfellow.pdf") == ("Deep Learning", "Ian Goodfellow")
+    assert f("The_Hundred-Page_Machine_Learning_Book_-_Andriy_Burkov.pdf") == (
+        "The Hundred-Page Machine Learning Book", "Andriy Burkov")
+    assert f("_OceanofPDF.com_Big_Trust_-_Shade_Zahrai.pdf") == ("Big Trust", "Shade Zahrai")
+    assert f("Deep Learning - Ian Goodfellow (2016).pdf") == ("Deep Learning", "Ian Goodfellow")
+    # Not name-like after the dash: do not invent an author.
+    assert f("Python - 3rd Edition 2020.pdf") == ("Python - 3rd Edition 2020", None)
+    assert f("notes.pdf") == ("notes", None)
+    assert clean_title("OceanofPDF.com Big Trust", "x.pdf") == "Big Trust"
+    assert clean_title("Real Embedded Title", "Other - Name.pdf") == "Real Embedded Title"
+
+
+def test_upload_without_metadata_uses_filename_for_title_and_author(logged_in):
+    r = logged_in.post(
+        "/api/books/upload",
+        files={"file": ("Deep Learning - Ian Goodfellow.pdf", make_pdf(title=None, author=None, marker="z"), "application/pdf")},
+    )
+    assert r.status_code == 201
+    body = r.json()
+    assert body["title"] == "Deep Learning"
+    assert [a if isinstance(a, str) else a.get("name") for a in body["authors"]] == ["Ian Goodfellow"]
+
+
+def test_embedded_author_wins_over_filename(logged_in):
+    r = logged_in.post(
+        "/api/books/upload",
+        files={"file": ("Title - Someone Else.pdf", make_pdf(title="Real Title", author="Real Author", marker="y"), "application/pdf")},
+    )
+    body = r.json()
+    assert body["title"] == "Real Title"
+    assert [a if isinstance(a, str) else a.get("name") for a in body["authors"]] == ["Real Author"]
+
+
+def _upload(c, pages=5, marker="p"):
+    r = c.post("/api/books/upload", files={"file": ("b.pdf", make_pdf(pages=pages, marker=marker), "application/pdf")})
+    assert r.status_code == 201
+    return r.json()["id"]
+
+
+def test_progress_starts_empty_then_saves_and_marks_reading(logged_in):
+    bid = _upload(logged_in)
+    assert logged_in.get(f"/api/books/{bid}/progress").json() is None
+    r = logged_in.put(f"/api/books/{bid}/progress", json={"page": 3, "revision": 0})
+    assert r.status_code == 200
+    assert r.json()["page"] == 3 and r.json()["revision"] == 1 and r.json()["page_count"] == 5
+    assert logged_in.get(f"/api/books/{bid}").json()["reading_status"] == "reading"
+    with Session(logged_in.app.state.engine) as db:
+        evs = db.exec(select(StatusEvent).where(StatusEvent.book_id == bid)).all()
+    assert [(e.old_status, e.new_status) for e in evs] == [("not_started", "reading")]
+
+
+def test_progress_never_completes_a_book_and_keeps_other_statuses(logged_in):
+    bid = _upload(logged_in)
+    logged_in.patch(f"/api/books/{bid}", json={"reading_status": "paused"})
+    logged_in.put(f"/api/books/{bid}/progress", json={"page": 5, "revision": 0})
+    assert logged_in.get(f"/api/books/{bid}").json()["reading_status"] == "paused"
+
+
+def test_stale_device_cannot_overwrite_newer_progress(logged_in):
+    bid = _upload(logged_in)
+    logged_in.put(f"/api/books/{bid}/progress", json={"page": 2, "revision": 0})        # phone -> rev 1
+    logged_in.put(f"/api/books/{bid}/progress", json={"page": 4, "revision": 1})        # phone -> rev 2
+    stale = logged_in.put(f"/api/books/{bid}/progress", json={"page": 1, "revision": 1})  # laptop, old rev
+    assert stale.status_code == 409
+    assert stale.json()["current"]["page"] == 4 and stale.json()["current"]["revision"] == 2
+    assert logged_in.get(f"/api/books/{bid}/progress").json()["page"] == 4
+
+
+def test_progress_page_must_exist(logged_in):
+    bid = _upload(logged_in, pages=3)
+    assert logged_in.put(f"/api/books/{bid}/progress", json={"page": 4, "revision": 0}).status_code == 422
+    assert logged_in.put(f"/api/books/{bid}/progress", json={"page": 0, "revision": 0}).status_code == 422
+    assert logged_in.put("/api/books/999/progress", json={"page": 1, "revision": 0}).status_code == 404
+
+
+def test_deleting_a_book_removes_its_progress(logged_in):
+    from backend.models.library import ReadingProgress
+    bid = _upload(logged_in)
+    logged_in.put(f"/api/books/{bid}/progress", json={"page": 2, "revision": 0})
+    assert logged_in.delete(f"/api/books/{bid}").status_code in (200, 204)
+    with Session(logged_in.app.state.engine) as db:
+        assert db.exec(select(ReadingProgress)).all() == []
+
+
+def test_search_ignores_case_and_matches_authors(logged_in):
+    logged_in.post("/api/books/upload", files={"file": ("x.pdf", make_pdf(title="Deep Learning", author="Ian Goodfellow", marker="s1"), "application/pdf")})
+    logged_in.post("/api/books/upload", files={"file": ("y.pdf", make_pdf(title="Other Book", author="Someone", marker="s2"), "application/pdf")})
+    titles = lambda q: [b["title"] for b in logged_in.get("/api/books", params={"q": q}).json()["items"]]  # noqa: E731
+    assert titles("DEEP") == ["Deep Learning"]
+    assert titles("goodFELLOW") == ["Deep Learning"]
+    assert titles("100%") == []          # % is literal, not a wildcard
+
+
+def test_same_file_uploaded_twice_at_once_is_stored_once(logged_in):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from backend.models.library import BookFile
+
+    data = make_pdf(title="Race", author="A", marker="race")
+
+    def up(_):
+        return logged_in.post("/api/books/upload", files={"file": ("race.pdf", data, "application/pdf")}).status_code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        codes = sorted(pool.map(up, range(4)))
+    assert codes.count(201) == 1 and set(codes) <= {201, 409}
+    with Session(logged_in.app.state.engine) as db:
+        assert len(db.exec(select(BookFile)).all()) == 1
+    stored = list((logged_in.app.state.settings.books_dir).glob("*.pdf"))
+    assert len(stored) == 1
+
+
+# ------------------------------------------------------------ bookmarks and reading sessions
+
+SID = "11111111-1111-4111-8111-111111111111"
+
+
+def test_bookmarks_add_list_relabel_delete(logged_in):
+    bid = _upload(logged_in, pages=5)
+    assert logged_in.get(f"/api/books/{bid}/bookmarks").json() == []
+    r = logged_in.post(f"/api/books/{bid}/bookmarks", json={"page": 4, "label": "  Key idea "})
+    assert r.status_code == 201 and r.json()["label"] == "Key idea"
+    logged_in.post(f"/api/books/{bid}/bookmarks", json={"page": 2})
+    again = logged_in.post(f"/api/books/{bid}/bookmarks", json={"page": 4, "label": "Renamed"})
+    assert again.status_code == 200 and again.json()["id"] == r.json()["id"]
+    items = logged_in.get(f"/api/books/{bid}/bookmarks").json()
+    assert [(b["page"], b["label"]) for b in items] == [(2, None), (4, "Renamed")]
+    assert logged_in.delete(f"/api/books/{bid}/bookmarks/{r.json()['id']}").status_code == 204
+    assert logged_in.delete(f"/api/books/{bid}/bookmarks/{r.json()['id']}").status_code == 404
+    assert len(logged_in.get(f"/api/books/{bid}/bookmarks").json()) == 1
+
+
+def test_bookmark_rules(logged_in):
+    a, b = _upload(logged_in, marker="ba"), _upload(logged_in, marker="bb")
+    assert logged_in.post(f"/api/books/{a}/bookmarks", json={"page": 6}).status_code == 422
+    assert logged_in.post(f"/api/books/{a}/bookmarks", json={"page": 0}).status_code == 422
+    assert logged_in.post("/api/books/999/bookmarks", json={"page": 1}).status_code == 404
+    bm = logged_in.post(f"/api/books/{a}/bookmarks", json={"page": 1}).json()
+    # a bookmark cannot be deleted through a different book
+    assert logged_in.delete(f"/api/books/{b}/bookmarks/{bm['id']}").status_code == 404
+    assert len(logged_in.get(f"/api/books/{a}/bookmarks").json()) == 1
+
+
+def test_reading_session_counts_only_plausible_time(logged_in):
+    bid = _upload(logged_in)
+    url = f"/api/books/{bid}/reading-sessions/{SID}"
+    assert logged_in.get(f"/api/books/{bid}/reading-time").json()["total_seconds"] == 0
+    # first report may claim at most 30 s, however large the number sent
+    assert logged_in.put(url, json={"active_seconds": 5000, "page": 2}).json()["active_seconds"] == 30
+    # a second report right away cannot add minutes of imaginary time (at most ~5 s slack)
+    assert logged_in.put(url, json={"active_seconds": 9000, "page": 3, "pages_visited": 2}).json()["active_seconds"] <= 36
+    # reports never go backwards
+    assert logged_in.put(url, json={"active_seconds": 1, "page": 3}).json()["active_seconds"] >= 30
+    rt = logged_in.get(f"/api/books/{bid}/reading-time").json()
+    assert rt["sessions"] == 1 and 30 <= rt["total_seconds"] <= 41 and rt["last_read_at"]
+
+
+def test_reading_session_rejects_bad_input(logged_in):
+    bid = _upload(logged_in, pages=3)
+    ok = f"/api/books/{bid}/reading-sessions/{SID}"
+    assert logged_in.put(ok, json={"active_seconds": 5, "page": 9}).status_code == 422
+    assert logged_in.put(ok, json={"active_seconds": -1, "page": 1}).status_code == 422
+    assert logged_in.put(f"/api/books/{bid}/reading-sessions/not-a-uuid", json={"active_seconds": 1, "page": 1}).status_code == 422
+    assert logged_in.put("/api/books/999/reading-sessions/" + SID, json={"active_seconds": 1, "page": 1}).status_code == 404
+    other = _upload(logged_in, marker="o2")
+    logged_in.put(ok, json={"active_seconds": 5, "page": 1})
+    assert logged_in.put(f"/api/books/{other}/reading-sessions/{SID}", json={"active_seconds": 5, "page": 1}).status_code == 422
+
+
+def test_deleting_a_book_removes_bookmarks_and_sessions(logged_in):
+    from backend.models.library import Bookmark, ReadingSession
+    bid = _upload(logged_in)
+    logged_in.post(f"/api/books/{bid}/bookmarks", json={"page": 1})
+    logged_in.put(f"/api/books/{bid}/reading-sessions/{SID}", json={"active_seconds": 5, "page": 1})
+    assert logged_in.delete(f"/api/books/{bid}").status_code in (200, 204)
+    with Session(logged_in.app.state.engine) as db:
+        assert db.exec(select(Bookmark)).all() == [] and db.exec(select(ReadingSession)).all() == []
+
+
+# ---------------------------------------------------------------- dashboard
+
+def test_dashboard_empty_library_is_all_zero(logged_in):
+    assert logged_in.get("/api/dashboard?tz=UTC").json() == {
+        "continue_reading": None, "today_seconds": 0, "streak_days": 0, "in_progress": 0,
+        "total_books": 0, "tracking": False, "recent": [],
+    }
+
+
+def test_dashboard_reflects_only_recorded_reading(logged_in):
+    a, b = _upload(logged_in, marker="da"), _upload(logged_in, marker="db")
+    d = logged_in.get("/api/dashboard").json()
+    assert d["total_books"] == 2 and d["continue_reading"] is None and d["tracking"] is False
+    assert [x["id"] for x in d["recent"]] == [b, a]
+    logged_in.put(f"/api/books/{a}/progress", json={"page": 3, "revision": 0})
+    logged_in.put(f"/api/books/{a}/reading-sessions/{SID}", json={"active_seconds": 20, "page": 3})
+    d = logged_in.get("/api/dashboard").json()
+    assert d["continue_reading"]["book"]["id"] == a and d["continue_reading"]["page"] == 3
+    assert d["continue_reading"]["page_count"] == 5
+    assert d["in_progress"] == 1 and d["today_seconds"] == 20 and d["tracking"] is True
+    assert d["streak_days"] == 0  # under a minute of reading does not make a streak day
+    logged_in.patch(f"/api/books/{a}", json={"reading_status": "completed"})
+    assert logged_in.get("/api/dashboard").json()["continue_reading"] is None
+
+
+def test_dashboard_rejects_unknown_time_zone(logged_in):
+    assert logged_in.get("/api/dashboard?tz=Mars/Base").status_code == 422
+
+
+def test_streak_counts_consecutive_local_days(logged_in):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from backend.models.library import ReadingSession
+    from backend.services import books as svc
+    bid = _upload(logged_in)
+    now = datetime(2026, 5, 10, 20, 0)  # 02:00 on 11 May in Dhaka (UTC+6)
+    with Session(logged_in.app.state.engine) as db:
+        for i, days_ago in enumerate([0, 1, 2, 4]):  # a gap before the 4-days-ago session
+            t = now - timedelta(days=days_ago)
+            db.add(ReadingSession(event_id=f"00000000-0000-4000-8000-00000000000{i}", book_id=bid,
+                                  started_at=t, ended_at=t, active_seconds=120))
+        db.commit()
+        assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now)["streak_days"] == 3
+        assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now)["today_seconds"] == 120
+        # a day later with nothing read yet still shows yesterday's streak
+        assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now + timedelta(days=1))["streak_days"] == 3
+        assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now + timedelta(days=2))["streak_days"] == 0

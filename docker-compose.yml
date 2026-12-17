@@ -1,0 +1,28 @@
+# PostgreSQL for Shimu Atlas (with pgvector, used later for AI search).
+# scripts/start.sh runs this for you. Manual use:  docker compose up -d --wait
+#
+# - Listens on 127.0.0.1:5433 only (this computer; not your network, not Tailscale).
+# - Data lives in a Docker volume, not in your project folder, so it is safe from Git and works even
+#   when the project sits on a Windows-formatted disk. Back it up with scripts/backup.sh.
+name: shimu-atlas
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: atlas
+      POSTGRES_DB: atlas
+      POSTGRES_PASSWORD: ${ATLAS_DB_PASSWORD:?ATLAS_DB_PASSWORD is not set. Run scripts/start.sh once, or add it to .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - atlas-pgdata:/var/lib/postgresql
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas -d atlas"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  atlas-pgdata:

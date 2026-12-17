@@ -1,6 +1,6 @@
 # Personal data: never commit books, notes, databases or secrets
 data/
-models/
+/models/
 *.pdf
 *.db
 *.sqlite
@@ -23,3 +23,6 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# TypeScript build cache
+*.tsbuildinfo

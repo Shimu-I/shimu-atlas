@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { ExternalLink, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { BookOpen, ExternalLink, Trash2 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
+import { fetchCached, peek, useCached } from "../lib/cache";
+import { getProgress, type Progress } from "../lib/progress";
+import { formatDuration, getReadingTime, type ReadingTime } from "../lib/bookmarks";
 import { DIFFICULTIES, STATUSES, formatBytes, type Book, type CategoryCount } from "../lib/books";
 import { PageHeader, Section } from "../components/ui/PageHeader";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -12,6 +15,7 @@ import { Textarea } from "../components/ui/Textarea";
 import { Dialog } from "../components/ui/Dialog";
 import { StatusBadge } from "../components/ui/Badge";
 import { useToast } from "../components/ui/Toast";
+import { PageSkeleton } from "../components/ui/Skeleton";
 import { BookCover } from "../features/library/BookCover";
 
 interface Form {
@@ -41,22 +45,32 @@ export function BookDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const [book, setBook] = useState<Book | null>(null);
-  const [form, setForm] = useState<Form | null>(null);
+  const bookKey = `/api/books/${id}`;
+  // A book you have already seen opens instantly from memory, then refreshes quietly.
+  const [book, setBook] = useState<Book | null>(() => peek<Book>(bookKey) ?? null);
+  const [form, setForm] = useState<Form | null>(() => { const b = peek<Book>(bookKey); return b ? toForm(b) : null; });
+  const bookRef = useRef(book);
+  bookRef.current = book;
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
-  const [categories, setCategories] = useState<CategoryCount[]>([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const progress = useCached<Progress | null>(`/api/books/${id}/progress`, () => getProgress(Number(id))).data ?? null;
+  const readTime = useCached<ReadingTime>(`/api/books/${id}/reading-time`, () => getReadingTime(Number(id))).data ?? null;
+  const categories = useCached<CategoryCount[]>("/api/categories", () => api<CategoryCount[]>("/api/categories")).data ?? [];
 
   const load = useCallback(() => {
     setLoadError(null);
-    api<Book>(`/api/books/${id}`)
-      .then((b) => { setBook(b); setForm(toForm(b)); })
+    fetchCached(bookKey, () => api<Book>(bookKey))
+      .then((b) => {
+        const prev = bookRef.current;
+        setBook(b);
+        // Never overwrite something you are typing; only refresh an untouched form.
+        setForm((f) => (!f || !prev || JSON.stringify(f) === JSON.stringify(toForm(prev)) ? toForm(b) : f));
+      })
       .catch((e) => setLoadError({ status: e instanceof ApiError ? e.status : 0, message: e instanceof Error ? e.message : "Could not load this book" }));
-  }, [id]);
+  }, [id, bookKey]);
   useEffect(load, [load]);
-  useEffect(() => { api<CategoryCount[]>("/api/categories").then(setCategories).catch(() => {}); }, []);
 
   if (loadError) {
     return (
@@ -71,7 +85,7 @@ export function BookDetailPage() {
       </>
     );
   }
-  if (!book || !form) return <p role="status" className="text-muted">Loading…</p>;
+  if (!book || !form) return <PageSkeleton />;
 
   const dirty = JSON.stringify(form) !== JSON.stringify(toForm(book));
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm({ ...form, [k]: v });
@@ -108,26 +122,48 @@ export function BookDetailPage() {
         crumbs={[{ label: "Atlas", to: "/" }, { label: "My Library", to: "/library" }, { label: book.title }]}
       />
       <div className="grid gap-8 md:grid-cols-[14rem_1fr]">
-        <aside className="max-w-56">
+        <aside className="glass h-fit max-w-60 p-4">
           <BookCover book={book} className="aspect-[3/4] w-full rounded-panel border border-line" />
           <div className="mt-3"><StatusBadge status={book.reading_status} /></div>
+          {book.pdf && progress && (
+            <div className="mt-3">
+              <div role="progressbar" aria-label="Reading progress" aria-valuemin={0} aria-valuemax={100}
+                aria-valuenow={Math.min(100, Math.round((progress.page / book.pdf.page_count) * 100))}
+                className="h-2 overflow-hidden rounded-full bg-surface-2">
+                <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (progress.page / book.pdf.page_count) * 100)}%` }} />
+              </div>
+              <div className="mt-1 text-xs text-muted">Page {progress.page} of {book.pdf.page_count}</div>
+            </div>
+          )}
           {book.pdf ? (
             <dl className="mt-4 space-y-1 text-sm">
               <div className="flex justify-between gap-3"><dt className="text-muted">Pages</dt><dd>{book.pdf.page_count}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-muted">File size</dt><dd>{formatBytes(book.pdf.size_bytes)}</dd></div>
+              {readTime && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">Time read</dt>
+                  <dd>{readTime.sessions ? formatDuration(readTime.total_seconds) : "Not yet"}</dd>
+                </div>
+              )}
               <div className="break-all text-muted">{book.pdf.original_filename}</div>
             </dl>
           ) : <p className="mt-4 text-sm text-muted">No PDF stored.</p>}
           {book.pdf && (
+            <Link to={`/read/${book.id}`}
+              className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-3.5 text-sm font-medium text-on-accent hover:brightness-110">
+              <BookOpen aria-hidden size={16} />
+              {progress ? `Continue reading (page ${progress.page} of ${book.pdf.page_count})` : "Start reading"}
+            </Link>
+          )}
+          {book.pdf && (
             <a href={`/api/books/${book.id}/file`} target="_blank" rel="noreferrer"
-              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-control border border-line-strong bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">
+              className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-control glass-flat px-3.5 text-sm font-medium hover:bg-surface-2">
               <ExternalLink aria-hidden size={16} />Open PDF
             </a>
           )}
-          <p className="mt-3 text-xs text-muted">The built-in reader with page tracking arrives in the next step.</p>
         </aside>
 
-        <form onSubmit={save} aria-label="Book details">
+        <form onSubmit={save} aria-label="Book details" className="glass p-5">
           <Section title="Details">
             <div className="grid gap-4 sm:grid-cols-2">
               <Input className="sm:col-span-2" label="Title" value={form.title} onChange={(e) => set("title", e.target.value)} required />

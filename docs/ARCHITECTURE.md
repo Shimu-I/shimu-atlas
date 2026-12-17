@@ -1,3 +1,5 @@
+> **Update (Dec 2026):** the database is now **PostgreSQL 18 with pgvector, run in Docker**, chosen by the owner for strength and room to grow. Wherever this document says SQLite, SQLite FTS5 or `sqlite-vec`, read PostgreSQL, PostgreSQL full-text search and `pgvector`. The reasoning and operating guide are in [DATABASE.md](DATABASE.md). Vector and keyword search are not built yet.
+
 # Shimu Atlas — Architecture Proposal (Phase 0)
 *My Personal Knowledge & Research System*
 
