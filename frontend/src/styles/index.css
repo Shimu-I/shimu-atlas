@@ -90,3 +90,9 @@ button, a, select, input, textarea { touch-action: manipulation; }
   opacity: var(--art-opacity);
 }
 .app-bg::after { content: ""; position: absolute; inset: 0; background: var(--scrim); }
+
+/* Soft cross-fade between screens (browsers without support just switch instantly). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.16s; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

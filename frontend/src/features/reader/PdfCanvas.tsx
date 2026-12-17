@@ -31,6 +31,8 @@ export function PdfCanvas({ pdf, page, scale, onError }: {
         await task.promise;
         if (cancelled) return;
         setBusy(false);
+        // Warm up the next page (parse it in the background) so turning the page feels instant.
+        if (page < pdf.numPages) void pdf.getPage(page + 1).then((n) => n.getOperatorList()).catch(() => undefined);
 
         // Text layer: failing here must never hide the page itself.
         const box = textRef.current;

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, ExternalLink, Trash2 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
+import { fetchCached, peek, useCached } from "../lib/cache";
 import { getProgress, type Progress } from "../lib/progress";
 import { formatDuration, getReadingTime, type ReadingTime } from "../lib/bookmarks";
 import { DIFFICULTIES, STATUSES, formatBytes, type Book, type CategoryCount } from "../lib/books";
@@ -14,6 +15,7 @@ import { Textarea } from "../components/ui/Textarea";
 import { Dialog } from "../components/ui/Dialog";
 import { StatusBadge } from "../components/ui/Badge";
 import { useToast } from "../components/ui/Toast";
+import { PageSkeleton } from "../components/ui/Skeleton";
 import { BookCover } from "../features/library/BookCover";
 
 interface Form {
@@ -43,26 +45,32 @@ export function BookDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const [book, setBook] = useState<Book | null>(null);
-  const [form, setForm] = useState<Form | null>(null);
+  const bookKey = `/api/books/${id}`;
+  // A book you have already seen opens instantly from memory, then refreshes quietly.
+  const [book, setBook] = useState<Book | null>(() => peek<Book>(bookKey) ?? null);
+  const [form, setForm] = useState<Form | null>(() => { const b = peek<Book>(bookKey); return b ? toForm(b) : null; });
+  const bookRef = useRef(book);
+  bookRef.current = book;
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
-  const [categories, setCategories] = useState<CategoryCount[]>([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [progress, setProgress] = useState<Progress | null>(null);
-  const [readTime, setReadTime] = useState<ReadingTime | null>(null);
+  const progress = useCached<Progress | null>(`/api/books/${id}/progress`, () => getProgress(Number(id))).data ?? null;
+  const readTime = useCached<ReadingTime>(`/api/books/${id}/reading-time`, () => getReadingTime(Number(id))).data ?? null;
+  const categories = useCached<CategoryCount[]>("/api/categories", () => api<CategoryCount[]>("/api/categories")).data ?? [];
 
   const load = useCallback(() => {
     setLoadError(null);
-    api<Book>(`/api/books/${id}`)
-      .then((b) => { setBook(b); setForm(toForm(b)); })
+    fetchCached(bookKey, () => api<Book>(bookKey))
+      .then((b) => {
+        const prev = bookRef.current;
+        setBook(b);
+        // Never overwrite something you are typing; only refresh an untouched form.
+        setForm((f) => (!f || !prev || JSON.stringify(f) === JSON.stringify(toForm(prev)) ? toForm(b) : f));
+      })
       .catch((e) => setLoadError({ status: e instanceof ApiError ? e.status : 0, message: e instanceof Error ? e.message : "Could not load this book" }));
-  }, [id]);
+  }, [id, bookKey]);
   useEffect(load, [load]);
-  useEffect(() => { getProgress(Number(id)).then(setProgress).catch(() => setProgress(null)); }, [id]);
-  useEffect(() => { getReadingTime(Number(id)).then(setReadTime).catch(() => setReadTime(null)); }, [id]);
-  useEffect(() => { api<CategoryCount[]>("/api/categories").then(setCategories).catch(() => {}); }, []);
 
   if (loadError) {
     return (
@@ -77,7 +85,7 @@ export function BookDetailPage() {
       </>
     );
   }
-  if (!book || !form) return <p role="status" className="text-muted">Loading…</p>;
+  if (!book || !form) return <PageSkeleton />;
 
   const dirty = JSON.stringify(form) !== JSON.stringify(toForm(book));
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm({ ...form, [k]: v });

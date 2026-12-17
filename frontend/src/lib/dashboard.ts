@@ -11,10 +11,10 @@ export interface DashboardData {
   recent: Book[];
 }
 
-export function loadDashboard(signal?: AbortSignal): Promise<DashboardData> {
-  const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
-  return api<DashboardData>(`/api/dashboard?tz=${tz}`, { signal });
-}
+export const dashboardKey = () =>
+  `/api/dashboard?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`;
+
+export const loadDashboard = () => api<DashboardData>(dashboardKey());
 
 /** Compact duration for stat tiles: "0 min", "45 min", "2 h 15 min". */
 export function statDuration(totalSeconds: number): string {

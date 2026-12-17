@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, BookOpen, Flame, Library, Plus, Sparkles, Timer } from "lucide-react";
 import { Link } from "react-router-dom";
-import { loadDashboard, statDuration, type DashboardData } from "../lib/dashboard";
+import { dashboardKey, loadDashboard, statDuration, type DashboardData } from "../lib/dashboard";
+import { useCached } from "../lib/cache";
+import { prefetch, prefetchProps } from "../lib/prefetch";
+import { Skeleton } from "../components/ui/Skeleton";
 import { BookCover } from "../features/library/BookCover";
 import { AddBookDialog } from "../features/library/AddBookDialog";
 
@@ -20,16 +23,20 @@ function Stat({ icon: Icon, value, label }: { icon: typeof Timer; value: string;
 }
 
 export function Dashboard() {
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [error, setError] = useState(false);
   const [adding, setAdding] = useState(false);
   const [reload, setReload] = useState(0);
+  const { data, error: failed } = useCached<DashboardData>(dashboardKey(), loadDashboard, reload);
+  const error = Boolean(failed);
 
+  // While the Home page is open, quietly fetch the reader code so "Continue reading" opens instantly.
+  const contId = data?.continue_reading?.book.id;
   useEffect(() => {
-    const ctl = new AbortController();
-    loadDashboard(ctl.signal).then(setData).catch((e) => { if (e?.name !== "AbortError") setError(true); });
-    return () => ctl.abort();
-  }, [reload]);
+    if (contId === undefined) return;
+    const run = () => prefetch(`/read/${contId}`);
+    if ("requestIdleCallback" in window) { const h = window.requestIdleCallback(run); return () => window.cancelIdleCallback(h); }
+    const t = setTimeout(run, 1500);
+    return () => clearTimeout(t);
+  }, [contId]);
 
   const cont = data?.continue_reading;
   const pct = cont ? Math.min(100, Math.round((cont.page / Math.max(1, cont.page_count)) * 100)) : 0;
@@ -51,8 +58,8 @@ export function Dashboard() {
       <div className="grid gap-6 lg:grid-cols-5">
         <section aria-labelledby="cont-h" className="glass min-w-0 p-5 lg:col-span-3">
           <h2 id="cont-h" className="mb-4 font-display text-lg font-semibold text-heading">Continue reading</h2>
-          {!data ? <p className="text-muted">Loading…</p> : cont ? (
-            <Link to={`/read/${cont.book.id}`} className="group flex items-center gap-4">
+          {!data ? <div role="status" aria-label="Loading" className="flex items-center gap-4"><Skeleton className="h-28 w-20" /><div className="flex-1"><Skeleton className="mb-2 h-5 w-3/4" /><Skeleton className="mb-3 h-4 w-1/3" /><Skeleton className="h-2 w-full" /></div></div> : cont ? (
+            <Link to={`/read/${cont.book.id}`} {...prefetchProps(`/read/${cont.book.id}`)} className="group flex items-center gap-4">
               <BookCover book={cont.book} className="h-28 w-20 shrink-0 rounded-control shadow-md" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-lg font-semibold">{cont.book.title}</div>
@@ -82,7 +89,7 @@ export function Dashboard() {
           <button onClick={() => setAdding(true)} className={`${tile} text-left hover:bg-surface-2`}>
             <Plus aria-hidden className="text-accent-text" /><span className="font-medium">Add Book</span>
           </button>
-          <Link to="/library" className={`${tile} hover:bg-surface-2`}>
+          <Link to="/library" {...prefetchProps("/library")} className={`${tile} hover:bg-surface-2`}>
             <Library aria-hidden className="text-accent-text" /><span className="font-medium">Open Library</span>
           </Link>
           <div aria-disabled="true" className={`${tile} opacity-60`}>
@@ -106,7 +113,7 @@ export function Dashboard() {
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {data?.recent.slice(0, 4).map((b) => (
             <li key={b.id}>
-              <Link to={`/library/${b.id}`} className="glass block overflow-hidden hover:brightness-110">
+              <Link to={`/library/${b.id}`} {...prefetchProps(`/library/${b.id}`)} className="glass block overflow-hidden hover:brightness-110">
                 <BookCover book={b} className="aspect-[3/4] w-full" />
                 <div className="p-3">
                   <div className="truncate text-sm font-medium">{b.title}</div>

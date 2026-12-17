@@ -7,10 +7,10 @@ import { AppShell } from "./components/layout/AppShell";
 import { Button } from "./components/ui/Button";
 import { AuthPage } from "./pages/AuthPage";
 import { Dashboard } from "./pages/Dashboard";
-import { BookDetailPage } from "./pages/BookDetail";
-import { LibraryPage } from "./pages/Library";
-import { SettingsPage } from "./pages/Settings";
-import { ReaderPage } from "./pages/Reader";
+import { BookDetailPage, LibraryPage, ReaderPage, SettingsPage } from "./lib/lazyPages";
+import { clearCache } from "./lib/cache";
+import { Suspense } from "react";
+import { Skeleton } from "./components/ui/Skeleton";
 import { Stub } from "./pages/Stub";
 
 type Auth = { state: "loading" } | { state: "setup" } | { state: "login" } | { state: "in"; username: string; authRequired: boolean } | { state: "offline" };
@@ -34,6 +34,7 @@ export default function App() {
 
   const signOut = useCallback(async () => {
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    clearCache();
     setAuth({ state: "login" });
   }, []);
 
@@ -55,7 +56,7 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="read/:id" element={<ReaderPage />} />
+      <Route path="read/:id" element={<Suspense fallback={<div role="status" aria-label="Loading" className="p-6"><Skeleton className="h-10 w-full" /></div>}><ReaderPage /></Suspense>} />
       <Route element={<AppShell username={auth.authRequired ? auth.username : undefined} onSignOut={auth.authRequired ? signOut : undefined} />}>
         <Route index element={<Dashboard />} />
         <Route path="library" element={<LibraryPage />} />
