@@ -3,7 +3,7 @@ import { fetchCached } from "./cache";
 import { dashboardKey, loadDashboard } from "./dashboard";
 import { bookListKey, DEFAULT_LIST } from "../features/library/useBookList";
 import type { Book, BookPage, CategoryCount } from "./books";
-import { loadBookDetail, loadLibrary, loadReader, loadSettings } from "./lazyPages";
+import { loadBookDetail, loadLibrary, loadNotes, loadReader, loadSettings } from "./lazyPages";
 
 /** Start loading a screen's code and data before the click, so it opens instantly.
  *  Failures are ignored: this is only an optimisation. */
@@ -15,6 +15,7 @@ export function prefetch(path: string) {
     quiet(fetchCached(bookListKey(DEFAULT_LIST), () => api<BookPage>(bookListKey(DEFAULT_LIST))));
     quiet(fetchCached("/api/categories", () => api<CategoryCount[]>("/api/categories")));
   } else if (path === "/settings") quiet(loadSettings());
+  else if (path === "/notes") quiet(loadNotes());
   else if (path.startsWith("/library/")) {
     quiet(loadBookDetail());
     const id = path.split("/")[2];

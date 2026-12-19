@@ -7,7 +7,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { Button } from "./components/ui/Button";
 import { AuthPage } from "./pages/AuthPage";
 import { Dashboard } from "./pages/Dashboard";
-import { BookDetailPage, LibraryPage, ReaderPage, SettingsPage } from "./lib/lazyPages";
+import { BookDetailPage, LibraryPage, NotesPage, ReaderPage, SettingsPage } from "./lib/lazyPages";
 import { clearCache } from "./lib/cache";
 import { Suspense } from "react";
 import { Skeleton } from "./components/ui/Skeleton";
@@ -61,8 +61,10 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="library" element={<LibraryPage />} />
         <Route path="library/:id" element={<BookDetailPage />} />
+        <Route path="notes" element={<NotesPage />} />
+        <Route path="notes/:id" element={<NotesPage />} />
         <Route path="settings" element={<SettingsPage onSignOut={auth.authRequired ? signOut : undefined} />} />
-        {NAV.filter((n) => !["/", "/library", "/settings"].includes(n.to)).map((n) => (
+        {NAV.filter((n) => !["/", "/library", "/settings", "/notes"].includes(n.to)).map((n) => (
           <Route key={n.to} path={n.to.slice(1)} element={<Stub />} />
         ))}
         <Route path="*" element={<Stub />} />

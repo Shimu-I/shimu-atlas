@@ -27,9 +27,13 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
     headers: json !== undefined ? { "content-type": "application/json", ...rest.headers } : rest.headers,
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
-  if (res.status === 204) return undefined as T;
+  const changes = (rest.method ?? "GET").toUpperCase() !== "GET";
+  if (res.status === 204) {          // "No content" is how every delete answers, so it must empty the cache too
+    if (changes) clearCache();
+    return undefined as T;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, messageFrom((data as { detail?: unknown }).detail), data as Record<string, unknown>);
-  if ((rest.method ?? "GET").toUpperCase() !== "GET") clearCache();
+  if (changes) clearCache();
   return data as T;
 }
