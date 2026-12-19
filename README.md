@@ -1,5 +1,7 @@
 # Shimu Atlas
 
+[![CI](https://github.com/Shimu-I/shimu-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/Shimu-I/shimu-atlas/actions/workflows/ci.yml)
+
 *My Personal Knowledge & Research System*
 
 A local-first personal library, PDF reader, notes system and (later) AI research assistant.
@@ -94,6 +96,10 @@ Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks y
 source .venv/bin/activate && python -m pytest      # backend: 83 tests (SQLite, no Docker needed)
 cd frontend && npm test                          # frontend: 62 tests
 ```
+
+## Automated checks (CI)
+
+Every push to `main` and every pull request runs `.github/workflows/ci.yml` on GitHub: backend tests on SQLite (Python 3.12 and 3.13) and on a real PostgreSQL 16, the frontend type check, tests, colour-contrast check and production build, and a guard that fails if any PDF, `data/` file, `.env` or database is ever tracked by Git. There is no automatic deployment: Atlas runs on your own computer, so you update it with `git pull origin main` and `bash scripts/start.sh`.
 
 ## Your data and backups
 
