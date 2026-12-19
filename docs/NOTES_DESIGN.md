@@ -1,6 +1,6 @@
 # Phase 2: Notes and Highlights (design, for approval)
 
-Status: **approved by the owner (Dec 2026); building step 2a.** Decisions: Markdown editor with live preview; when a book is deleted its notes are kept (marked with the old book title) and its highlights are deleted; notes first, then highlights; four highlight colours.
+Status: **approved by the owner (Dec 2026); step 2a (notes) is built, 2b (highlights) is next.** Decisions: Markdown editor with live preview; when a book is deleted its notes are kept (marked with the old book title) and its highlights are deleted; notes first, then highlights; four highlight colours.
 
 ## Goal
 Write notes while you read, highlight passages in the PDF, and find everything again later by book, page, tag or search. It must work on the phone, and it must never lose what you wrote.

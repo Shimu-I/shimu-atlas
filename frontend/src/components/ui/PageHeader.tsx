@@ -12,7 +12,7 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
           <li key={c.label} className="flex items-center gap-1">
             {i > 0 && <ChevronRight aria-hidden size={14} />}
             {c.to && i < items.length - 1
-              ? <Link to={c.to} className="hover:text-fg hover:underline">{c.label}</Link>
+              ? <Link to={c.to} className="inline-flex min-h-11 items-center hover:text-fg hover:underline">{c.label}</Link>
               : <span aria-current={i === items.length - 1 ? "page" : undefined}>{c.label}</span>}
           </li>
         ))}

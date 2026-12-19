@@ -56,4 +56,14 @@ describe("cache", () => {
     expect(peek("/api/books?y")).toBe("list");
     vi.unstubAllGlobals();
   });
+
+  it("a delete (which answers 204 with no body) also empties the cache", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+    await fetchCached("/api/books?z", async () => "list");
+    await fetchCached("/api/notes/1", async () => "note");
+    await api("/api/notes/1", { method: "DELETE" });
+    expect(peek("/api/books?z")).toBeUndefined();
+    expect(peek("/api/notes/1")).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
 });

@@ -15,6 +15,7 @@ from sqlmodel import Session, select
 
 from backend.config import Settings
 from backend.models.auth import utcnow
+from backend.services import notes as notes_service
 from backend.models.library import (
     Author,
     Book,
@@ -345,6 +346,7 @@ def delete_book(db: Session, settings: Settings, book: Book) -> None:
             db.delete(row)
     for link in db.exec(select(BookAuthor).where(BookAuthor.book_id == book.id)).all():
         db.delete(link)
+    notes_service.detach_book(db, book.id)  # notes outlive their book
     db.flush()
     db.delete(book)
     db.commit()

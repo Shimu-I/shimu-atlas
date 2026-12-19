@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Bookmark as BookmarkIcon, BookmarkCheck, ChevronLeft, ChevronRight, List, Maximize2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Bookmark as BookmarkIcon, BookmarkCheck, ChevronLeft, ChevronRight, List, Maximize2, NotebookPen, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import * as pdfjs from "pdfjs-dist";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -20,6 +20,8 @@ const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 export function ReaderPage() {
   const { id } = useParams();
   const bookId = Number(id);
+  const [search] = useSearchParams();
+  const wantedPage = Number(search.get("page")) || 0;   // e.g. from a note: /read/3?page=42
   const [book, setBook] = useState<Book | null>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState("");
@@ -52,7 +54,9 @@ export function ReaderPage() {
         setBook(b);
         setBookmarks(marks);
         if (!b.pdf) { setError("This book has no PDF to read."); return; }
-        if (prog) { revision.current = prog.revision; setPage(Math.min(prog.page, b.pdf.page_count)); }
+        if (prog) revision.current = prog.revision;
+        if (wantedPage >= 1) setPage(Math.min(wantedPage, b.pdf.page_count));
+        else if (prog) setPage(Math.min(prog.page, b.pdf.page_count));
         task = pdfjs.getDocument({ url: `/api/books/${bookId}/file`, withCredentials: true });
         const doc = await task.promise;
         if (dead) return;
@@ -197,6 +201,7 @@ export function ReaderPage() {
             aria-label={markedHere ? "Remove bookmark from this page" : "Bookmark this page"} aria-pressed={!!markedHere}
             className={`${iconBtn} ${markedHere ? "text-accent-text" : ""}`} onClick={() => void toggleBookmark()} disabled={!ready}
           >{markedHere ? <BookmarkCheck size={18} /> : <BookmarkIcon size={18} />}</button>
+          <Link aria-label="Write a note about this page" to={`/notes/new?book=${bookId}&page=${page}`} className={iconBtn}><NotebookPen size={18} /></Link>
           <button aria-label={`Bookmarks (${bookmarks.length})`} className={iconBtn} onClick={() => setListOpen(true)} disabled={!ready}><List size={18} /></button>
         </div>
       </header>
