@@ -1,6 +1,6 @@
 # Phase 2: Notes and Highlights (design, for approval)
 
-Status: **proposal, nothing built yet.** Four questions at the end need your answers.
+Status: **approved by the owner (Dec 2026); building step 2a.** Decisions: Markdown editor with live preview; when a book is deleted its notes are kept (marked with the old book title) and its highlights are deleted; notes first, then highlights; four highlight colours.
 
 ## Goal
 Write notes while you read, highlight passages in the PDF, and find everything again later by book, page, tag or search. It must work on the phone, and it must never lose what you wrote.
@@ -60,8 +60,8 @@ Rules enforced by the database and tests: a note may exist without a book; a hig
 - **Scanned PDFs** have no selectable text, so cannot be highlighted. Page notes still work.
 - **Phone selection** is fiddly on touch screens; tested in emulation, needs your real phone.
 
-## Open questions
-1. Editor: Markdown with preview (recommended) or rich text?
-2. When you delete a book, what happens to its notes?
-3. Build order: notes first, then highlights (recommended), or highlights first?
-4. Highlight colours: four colours, or one?
+## Decisions (answered)
+1. Editor: Markdown with live preview.
+2. Deleting a book keeps its notes (they show the old title) and deletes its highlights.
+3. Build order: notes first, then highlights.
+4. Highlight colours: four (yellow, green, blue, pink).
