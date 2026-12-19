@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { BookOpen, ExternalLink, Trash2 } from "lucide-react";
+import { BookOpen, ExternalLink, NotebookPen, Trash2 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { fetchCached, peek, useCached } from "../lib/cache";
 import { getProgress, type Progress } from "../lib/progress";
@@ -161,6 +161,12 @@ export function BookDetailPage() {
               <ExternalLink aria-hidden size={16} />Open PDF
             </a>
           )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link to={`/notes?book=${book.id}`} className="inline-flex min-h-10 items-center gap-2 rounded-control glass-flat px-3.5 text-sm font-medium hover:bg-surface-2">
+              <NotebookPen aria-hidden size={16} />Notes
+            </Link>
+            <Link to={`/notes/new?book=${book.id}`} className="inline-flex min-h-10 items-center gap-2 rounded-control glass-flat px-3.5 text-sm font-medium hover:bg-surface-2">New note</Link>
+          </div>
         </aside>
 
         <form onSubmit={save} aria-label="Book details" className="glass p-5">
@@ -215,7 +221,7 @@ export function BookDetailPage() {
         <div className="p-5">
           <h2 className="font-display text-2xl text-heading">Delete this book?</h2>
           <p className="mt-2 text-sm">
-            “{book.title}” will be removed from Atlas, together with its stored PDF copy and cover. Your original file elsewhere is not affected. This cannot be undone.
+            “{book.title}” will be removed from Atlas, together with its stored PDF copy, cover and bookmarks. Your notes about it are kept. Your original file elsewhere is not affected. This cannot be undone.
           </p>
           <div className="mt-5 flex justify-end gap-2">
             <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>

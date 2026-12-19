@@ -37,7 +37,9 @@
   - [x] scripts/start.sh, systemd service file, docs/PHONE_ACCESS.md
   - [x] 60 backend + 39 frontend tests; emulated Pixel 7 + iPhone 14 run (39 checks)
   - [ ] Tried by you on a real phone over Tailscale
-- [ ] Phase 2 Notes · 3 RAG · 4 Careers · 5 Recommendations (R0–R4 in the design doc)
+- [x] Phase 2a Notes: Markdown editor, autosave with conflict check, tags, search, trash, book/page links
+- [ ] Phase 2b Highlights · 2c search across notes and highlights, export
+- [ ] Phase 3 RAG · 3 RAG · 4 Careers · 5 Recommendations (R0–R4 in the design doc)
 - [ ] Phase 6 Projects + **Analytics** (see docs/ANALYTICS_PLAN.md)
 - [ ] Phase 7 PWA, remote access, backup/restore
 

@@ -44,16 +44,20 @@ Full colour and text-pairing rules: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.m
 
 ![Reader](docs/screenshots/reader.png)
 
+- **Notes (Phase 2, step 1):** *My Notes* is a Markdown editor with a live preview that saves itself as you type. Link a note to a book and page (one click opens the reader at that page), add tags, search, and filter by tag or book. Deleted notes wait in the trash for 30 days. If you edit the same note on your laptop and phone, Atlas asks which version to keep instead of overwriting. If you delete a book its notes stay, labelled with the old title. Start a note from the reader (note icon) or the book page. Highlights come next.
+
+![My Notes](docs/screenshots/notes.png)
+
 - **Honest reading time:** only *active* time counts: the tab must be visible and you must have done something (turned a page, scrolled, selected text) in the last minute, and a session ends after 5 idle minutes. A book left open overnight adds nothing. The server also refuses time that grows faster than the clock.
 
-Not built yet (the menu marks these *Soon*): notes and highlights (Phase 2), the knowledge explorer and AI assistant (Phase 3), career intelligence (Phase 4), learning recommendations (Phase 5), projects and analytics (Phase 6).
+Not built yet (the menu marks these *Soon*): highlights on the PDF page (Phase 2, next), the knowledge explorer and AI assistant (Phase 3), career intelligence (Phase 4), learning recommendations (Phase 5), projects and analytics (Phase 6).
 
 ## Roadmap
 
 | Phase | What | State |
 |-------|------|-------|
 | 1 | Library, PDF reader, Home, phone install, PostgreSQL, Aurora design, speed pass | Built; waiting for your real-phone and real-PDF test |
-| 2 | Notes and highlights | Next |
+| 2 | Notes (built), highlights (next) ([design](docs/NOTES_DESIGN.md)) | In progress |
 | 3 | Ask your books (search and AI answers with page citations) | Planned |
 | 4 | Career intelligence | Planned |
 | 5 | Learning recommendations ([design](docs/RECOMMENDATION_DESIGN.md)) | Designed, needs 3 answers from you |
@@ -93,8 +97,8 @@ Login is off by default. With `ATLAS_AUTH_REQUIRED=true`, the first visit asks y
 ## Tests
 
 ```bash
-source .venv/bin/activate && python -m pytest      # backend: 83 tests (SQLite, no Docker needed)
-cd frontend && npm test                          # frontend: 62 tests
+source .venv/bin/activate && python -m pytest      # backend: 95 tests (SQLite, no Docker needed)
+cd frontend && npm test                          # frontend: 70 tests
 ```
 
 ## Automated checks (CI)
