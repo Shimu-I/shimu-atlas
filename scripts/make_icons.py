@@ -1,6 +1,6 @@
 """Regenerate the app icons in frontend/public (needs Pillow: pip install pillow).
 
-Original mark: an open book with a bookmark, in the Midnight Indigo palette (violet to blue gradient).
+Original mark: an open book with a bookmark, in the Aurora palette (violet gradient).
 Usage: python scripts/make_icons.py
 """
 from pathlib import Path
@@ -8,8 +8,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent.parent / "frontend" / "public"
-VIOLET, BLUE = (124, 92, 255), (63, 111, 232)
-PAGE, PAGE2, MARK = (255, 255, 255), (228, 224, 255), (15, 18, 38)
+VIOLET, BLUE = (106, 61, 240), (138, 69, 224)
+PAGE, PAGE2, MARK = (255, 255, 255), (230, 222, 255), (11, 10, 43)
 SS = 4  # supersampling for smooth edges
 
 
