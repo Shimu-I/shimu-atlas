@@ -124,3 +124,11 @@
 - New `change_log` table (`seq`, entity, uid, op, time). A hook before every database flush records creates, edits and deletes of books, notes and bookmarks in the same transaction, so a rolled-back change leaves no log row and no code path can forget to log. Moving a note to the trash is an edit; deleting a book also logs the notes that lost their book.
 - 7 new tests (106 on SQLite; 105 passed and 1 skipped on PostgreSQL).
 - Not yet: sync push and pull (step 2), progress and reading sessions in the log (step 2).
+
+## Local-first step 2: sync push and pull (server)
+- `GET /api/sync/pull?after=N` returns the current state of everything that changed after N (once per item, oldest first, with a cursor and a `more` flag). Erased items arrive as deletes.
+- `POST /api/sync/push` applies up to 200 changes. Every change has an id; a retried push gets the original answer back (new table `applied_changes`, migration 0007), and a change and its record commit together. A refused change changes nothing and never blocks the rest.
+- Rules, each covered by tests: note edited on two devices keeps the newer text and saves the other as a "Conflict copy"; edit beats delete in both directions; erase only removes a note that is in the trash; bookmark delete beats an older add of the same bookmark and two devices bookmarking one page keep one; book details merge field by field (a field changed on both sides keeps the first to arrive, and the device is told). Book edits use the same validation as the edit page.
+- 23 new tests (129 on SQLite; 128 passed and 1 skipped on PostgreSQL).
+- Deviation from the design: book fields use first-to-arrive instead of newest-wins (no clocks or per-field history needed). Documented in `docs/LOCAL_FIRST_DESIGN.md`.
+- Not yet: reading progress and reading sessions in sync (step 2b), the browser side (step 3).

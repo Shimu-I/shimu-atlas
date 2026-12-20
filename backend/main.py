@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from backend import __version__
-from backend.api import auth, books, health, notes
+from backend.api import auth, books, health, notes, sync
 from backend.api.spa import mount_frontend
 from backend.config import Settings, get_settings
 from backend.database.session import make_engine
@@ -30,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(books.router)
     app.include_router(notes.router)
+    app.include_router(sync.router)
 
     @app.middleware("http")
     async def security_headers(request, call_next):
