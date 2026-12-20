@@ -1,6 +1,6 @@
 # Local-first design: instant on every device, free hosting
 
-Status: **approved. Step 1 (uids and change log) is built; steps 2 to 8 are not.**
+Status: **approved. Steps 1 and 2 (uids, change log, sync push and pull for notes, bookmarks and book details) are built; the rest are not.**
 
 ## Why
 
@@ -50,7 +50,7 @@ fills itself from the server, except for PDFs, which the owner adds again.
 | Data | Rule |
 |---|---|
 | Note edited on two devices | Newer edit wins; the other version is kept as a copy titled "Conflict copy" so no text is lost. |
-| Book details | Newest change per field wins. |
+| Book details | Merged field by field. A field changed on one side is taken. A field changed differently on both sides keeps the value that reached the server first, and the device is told which. (Built this way, instead of "newest wins", because it needs no clocks and no per-field history.) |
 | Reading progress | The furthest-read position from the latest session wins; the user is shown "You were on page N on another device" as today. |
 | Bookmarks | Union of both; a delete beats an older add. |
 | Reading sessions | Append only, so they never conflict. |
@@ -91,7 +91,7 @@ the free Render and Neon plans. No paid service or API is added.
 
 1. **Server:** `uid` columns and a change log (migration up and down, tests on
    SQLite and PostgreSQL).
-2. **Server:** sync push and pull with conflict rules (unit tests for every rule).
+2. **Server:** sync push and pull with conflict rules (unit tests for every rule). **Built for notes, bookmarks and book details.** Reading progress and reading sessions follow in step 2b. Adding a book still goes through `/api/books/register` (needs the server); adding books while offline is handled in step 5.
 3. **Browser:** local database and sync engine, tested against a fake server.
 4. **Notes** moved to local-first (the first real screen, end-to-end test).
 5. **Books, progress, bookmarks and reading time** moved over.
