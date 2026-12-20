@@ -4,10 +4,11 @@ import { api, ApiError } from "../lib/api";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 
-export function AuthPage({ setup, onDone }: { setup: boolean; onDone: () => void }) {
+export function AuthPage({ setup, needsKey = false, onDone }: { setup: boolean; needsKey?: boolean; onDone: () => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [setupKey, setSetupKey] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +19,7 @@ export function AuthPage({ setup, onDone }: { setup: boolean; onDone: () => void
     if (setup && password !== confirm) { setError("Passwords do not match."); return; }
     setBusy(true); setError("");
     try {
-      await api(setup ? "/api/auth/setup" : "/api/auth/login", { method: "POST", json: { username, password } });
+      await api(setup ? "/api/auth/setup" : "/api/auth/login", { method: "POST", json: setup ? { username, password, setup_key: setupKey || undefined } : { username, password } });
       onDone();
     } catch (err) {
       setError(err instanceof ApiError
@@ -42,6 +43,9 @@ export function AuthPage({ setup, onDone }: { setup: boolean; onDone: () => void
             value={password} onChange={(e) => setPassword(e.target.value)} required />
           {setup && <Input label="Confirm password" type="password" autoComplete="new-password"
             value={confirm} onChange={(e) => setConfirm(e.target.value)} error={mismatch ? "Passwords do not match." : undefined} required />}
+          {setup && needsKey && <Input label="Setup key" type="password" autoComplete="off"
+            hint="The key from your server settings (ATLAS_SETUP_TOKEN). It stops strangers creating the account."
+            value={setupKey} onChange={(e) => setSetupKey(e.target.value)} required />}
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <Button type="submit" variant="primary" disabled={busy}>{busy ? "Please wait…" : setup ? "Create account" : "Sign in"}</Button>
         </div>

@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,25 @@ class Settings(BaseSettings):
     login_window_seconds: int = 300
     max_upload_mb: int = 300
     frontend_dist: Path = Path("frontend/dist")
+    # Needed to create the owner account. Required on a public server, so a stranger who finds the
+    # address first cannot claim the library. Leave empty on your own computer.
+    setup_token: str | None = None
+    # Whether this server may keep PDF files. A public host has no permanent disk: PDFs stay on the devices.
+    allow_server_pdfs: bool = True
+    # One switch for "this is on the internet". It refuses to start unless sign-in and a setup key are set.
+    public: bool = False
+
+    @model_validator(mode="after")
+    def _public_means_locked_down(self) -> "Settings":
+        if self.public:
+            if not self.auth_required:
+                raise ValueError("ATLAS_PUBLIC=true needs ATLAS_AUTH_REQUIRED=true, or anyone could open the library.")
+            if not self.setup_token or len(self.setup_token) < 16:
+                raise ValueError("ATLAS_PUBLIC=true needs ATLAS_SETUP_TOKEN of at least 16 characters, "
+                                 "or a stranger could create the owner account first.")
+            self.cookie_secure = True
+            self.allow_server_pdfs = False
+        return self
 
     @property
     def db_url(self) -> str:

@@ -1,10 +1,11 @@
-# Continuous integration: every push to main and every pull request is checked automatically.
-# Nothing here deploys: Shimu Atlas runs on your own computer, so there is no server to deploy to.
+# Continuous integration: every pull request and every push to the main branches is checked automatically.
+# Deployment (CD) is done by Render, not here: render.yaml sets autoDeployTrigger: checksPass, so Render
+# deploys a commit only after every check below has passed. No deploy keys or secrets live in GitHub.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, setup/init]
   pull_request:
 
 permissions:
@@ -87,3 +88,30 @@ jobs:
           bad=$(git ls-files | grep -Ei '(\.pdf$|\.pdf\.txt$|^data/|^\.env$|\.(db|sqlite3?)$|\.dump$)' || true)
           if [ -n "$bad" ]; then echo "Private or generated files are tracked:"; echo "$bad"; exit 1; fi
           echo "OK: no private files tracked."
+
+  docker:
+    name: Docker image builds and starts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t shimu-atlas:ci .
+      - name: A public server refuses to start without a setup key
+        run: |
+          if docker run --rm -e ATLAS_PUBLIC=true -e ATLAS_AUTH_REQUIRED=true shimu-atlas:ci >/dev/null 2>&1; then
+            echo "The server started without a setup key. It must refuse."; exit 1
+          fi
+          echo "OK: refused to start."
+      - name: It starts, serves the app and protects the API
+        run: |
+          docker run -d --name atlas -p 8000:8000 \
+            -e ATLAS_PUBLIC=true -e ATLAS_AUTH_REQUIRED=true -e ATLAS_SETUP_TOKEN=ci-only-setup-key-123456 shimu-atlas:ci
+          for i in $(seq 1 40); do curl -fs localhost:8000/api/health >/dev/null && break; sleep 2; done
+          curl -fs localhost:8000/api/health
+          curl -fs localhost:8000/ | grep -q 'id="root"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/api/books)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8000/api/auth/setup -H 'content-type: application/json' -d '{"username":"shimu","password":"a long password 123"}')" = 403
+          echo "OK: health, app, login wall and setup key all behave."
+      - name: Logs (for debugging a failure)
+        if: failure()
+        run: docker logs atlas || true

@@ -24,5 +24,22 @@ services:
       timeout: 5s
       retries: 20
 
+  # Optional: the whole app in a container, the same image Render runs.
+  #   docker compose --profile app up --build      then open http://127.0.0.1:8000
+  app:
+    profiles: ["app"]
+    build: .
+    restart: unless-stopped
+    environment:
+      ATLAS_DATABASE_URL: postgresql://atlas:${ATLAS_DB_PASSWORD}@db:5432/atlas
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - atlas-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   atlas-pgdata:
+  atlas-data:
