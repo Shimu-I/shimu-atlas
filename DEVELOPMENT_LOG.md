@@ -118,3 +118,9 @@
 - Deleting a book also removes this device's copy. Deleting a device-only book never touches the server's books folder (tested).
 - Tests: 4 new backend tests (register, duplicate, bad input, bad cover, login required). Real-browser check: import, duplicate refused, reader makes no `/file` request, a second browser profile is asked for the PDF, a wrong file is rejected, the right file opens, delete clears device storage.
 - Honest limit: a browser may clear stored PDFs when the device is low on space. The app asks for persistent storage, and only the PDF is ever lost, never notes or progress. Keep your original files.
+
+## Local-first step 1: uids and a change log (server)
+- Books, notes and bookmarks each get a `uid` (UUID) next to their number id; numbers and links are unchanged (the owner chose not to change links). Migration 0006 gives every existing row its own uid and logs each once, so a new device can fetch everything. Up, down and up again tested with existing data on SQLite and PostgreSQL.
+- New `change_log` table (`seq`, entity, uid, op, time). A hook before every database flush records creates, edits and deletes of books, notes and bookmarks in the same transaction, so a rolled-back change leaves no log row and no code path can forget to log. Moving a note to the trash is an edit; deleting a book also logs the notes that lost their book.
+- 7 new tests (106 on SQLite; 105 passed and 1 skipped on PostgreSQL).
+- Not yet: sync push and pull (step 2), progress and reading sessions in the log (step 2).

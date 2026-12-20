@@ -7,6 +7,7 @@ from backend.api import auth, books, health, notes
 from backend.api.spa import mount_frontend
 from backend.config import Settings, get_settings
 from backend.database.session import make_engine
+from backend.services import changelog  # noqa: F401  (registers the change-log hook)
 from backend.services.auth import LoginLimiter
 
 
