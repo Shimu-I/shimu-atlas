@@ -1,3 +1,4 @@
+import { removeDeviceFile } from "../lib/deviceFiles";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, ExternalLink, NotebookPen, Trash2 } from "lucide-react";
@@ -106,6 +107,7 @@ export function BookDetailPage() {
   async function remove() {
     try {
       await api(`/api/books/${id}`, { method: "DELETE" });
+      if (book!.pdf) await removeDeviceFile(book!.pdf.sha256);   // this device's copy goes too
       toast(`Deleted “${book!.title}”`);
       navigate("/library", { replace: true });
     } catch (err) {

@@ -10,7 +10,7 @@ import type { Book } from "../lib/books";
 const book = (o: Partial<Book> = {}): Book => ({
   id: 1, title: "Deep Learning", authors: ["Ian Goodfellow"], publisher: null, edition: null, publication_year: null,
   isbn: null, description: null, category: null, difficulty: null, physical_copy: false, rating: null, review: null,
-  reading_status: "not_started", pdf: { page_count: 800, size_bytes: 5_000_000, original_filename: "dl.pdf" },
+  reading_status: "not_started", pdf: { page_count: 800, size_bytes: 5_000_000, original_filename: "dl.pdf" , sha256: "a".repeat(64), on_server: true },
   has_cover: true, created_at: "2026-01-01T00:00:00", updated_at: "2026-01-01T00:00:00", ...o,
 });
 

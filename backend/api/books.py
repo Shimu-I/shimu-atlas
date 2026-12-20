@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session
@@ -22,6 +22,8 @@ class PdfOut(BaseModel):
     page_count: int
     size_bytes: int
     original_filename: str
+    sha256: str
+    on_server: bool  # false when the PDF lives only on the owner's devices
 
 
 class BookOut(BaseModel):
@@ -94,7 +96,8 @@ def _serialize(db: Session, books: list[Book]) -> list[BookOut]:
             publication_year=b.publication_year, isbn=b.isbn, description=b.description,
             category=cats.get(b.category_id), difficulty=b.difficulty, physical_copy=b.physical_copy,
             rating=b.rating, review=b.review, reading_status=b.reading_status,
-            pdf=PdfOut(page_count=f.page_count, size_bytes=f.size_bytes, original_filename=f.original_filename) if f else None,
+            pdf=PdfOut(page_count=f.page_count, size_bytes=f.size_bytes, original_filename=f.original_filename,
+                       sha256=f.sha256, on_server=bool(f.stored_name)) if f else None,
             has_cover=bool(f and f.cover_name), created_at=b.created_at, updated_at=b.updated_at,
         ))
     return out
@@ -115,6 +118,31 @@ def upload_book(request: Request, file: UploadFile = File(...), db: Session = De
         return JSONResponse(status_code=409, content={"detail": str(e), "book_id": e.book_id})
     except svc.FileTooLarge as e:
         raise HTTPException(413, str(e)) from e
+    except svc.LibraryError as e:
+        raise HTTPException(422, str(e)) from e
+    return _serialize(db, [book])[0]
+
+
+@router.post("/books/register", response_model=BookOut, status_code=201)
+async def register_book(
+    request: Request,
+    sha256: str = Form(...),
+    filename: str = Form(..., max_length=255),
+    size_bytes: int = Form(..., ge=1),
+    page_count: int = Form(..., ge=1, le=100_000),
+    title: str | None = Form(default=None, max_length=500),
+    author: str | None = Form(default=None, max_length=500),
+    cover: UploadFile | None = File(default=None),
+    db: Session = Depends(get_db),
+):
+    """Add a book whose PDF stays on the device. The browser sends the fingerprint, details and a small cover."""
+    cover_bytes = await cover.read(2 * 1024 * 1024 + 1) if cover else None
+    try:
+        book = svc.register_device_book(
+            db, request.app.state.settings, sha256=sha256.lower(), filename=filename, size_bytes=size_bytes,
+            page_count=page_count, meta_title=title, meta_author=author, cover_jpeg=cover_bytes)
+    except svc.DuplicateBook as e:
+        return JSONResponse(status_code=409, content={"detail": str(e), "book_id": e.book_id})
     except svc.LibraryError as e:
         raise HTTPException(422, str(e)) from e
     return _serialize(db, [book])[0]
@@ -180,7 +208,7 @@ def get_file(book_id: int, request: Request, db: Session = Depends(get_db)):
     """The PDF itself. Only reachable when signed in; FileResponse honours HTTP Range requests."""
     _get_or_404(db, book_id)
     f = svc.files_for(db, [book_id]).get(book_id)
-    path = request.app.state.settings.books_dir / f.stored_name if f else None
+    path = request.app.state.settings.books_dir / f.stored_name if f and f.stored_name else None
     if not path or not path.is_file():
         raise HTTPException(404, "No PDF stored for this book")
     return FileResponse(path, media_type="application/pdf",
