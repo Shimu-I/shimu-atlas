@@ -440,3 +440,45 @@ def test_streak_counts_consecutive_local_days(logged_in):
         # a day later with nothing read yet still shows yesterday's streak
         assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now + timedelta(days=1))["streak_days"] == 3
         assert svc.dashboard(db, ZoneInfo("Asia/Dhaka"), now + timedelta(days=2))["streak_days"] == 0
+
+
+# ---------------------------------------------------------------- device-only books (PDF stays in the browser)
+
+SHA = "a" * 64
+
+
+def _register(client, **over):
+    data = {"sha256": SHA, "filename": "Deep Learning - Ian Goodfellow (2016).pdf", "size_bytes": "1234",
+            "page_count": "10", **over}
+    return client.post("/api/books/register", data=data,
+                       files={"cover": ("c.jpg", b"\xff\xd8\xff\xe0jpegdata", "image/jpeg")} if "nocover" not in over else None)
+
+
+def test_register_device_book(logged_in):
+    r = _register(logged_in)
+    assert r.status_code == 201, r.text
+    b = r.json()
+    assert b["title"] == "Deep Learning" and b["authors"] == ["Ian Goodfellow"]
+    assert b["pdf"]["on_server"] is False and b["pdf"]["sha256"] == SHA and b["has_cover"] is True
+    assert logged_in.get(f"/api/books/{b['id']}/cover").status_code == 200
+    assert logged_in.get(f"/api/books/{b['id']}/file").status_code == 404
+
+
+def test_register_duplicate_and_bad_input(logged_in):
+    first = _register(logged_in).json()
+    dup = _register(logged_in)
+    assert dup.status_code == 409 and dup.json()["book_id"] == first["id"]
+    assert _register(logged_in, sha256="xyz").status_code == 422
+    assert logged_in.post("/api/books/register", data={"sha256": "b" * 64, "filename": "x.pdf", "size_bytes": "1", "page_count": "0"}).status_code == 422
+
+
+def test_register_ignores_bad_cover_and_delete_is_safe(logged_in, settings):
+    r = logged_in.post("/api/books/register", data={"sha256": "c" * 64, "filename": "Book.pdf", "size_bytes": "5", "page_count": "3"},
+                       files={"cover": ("c.jpg", b"not a jpeg", "image/jpeg")})
+    assert r.status_code == 201 and r.json()["has_cover"] is False
+    assert logged_in.delete(f"/api/books/{r.json()['id']}").status_code == 204
+    assert settings.books_dir.is_dir()
+
+
+def test_register_requires_login(client):
+    assert client.post("/api/books/register", data={"sha256": SHA, "filename": "x.pdf", "size_bytes": "1", "page_count": "1"}).status_code in (401, 403)

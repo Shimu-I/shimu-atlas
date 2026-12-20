@@ -1,3 +1,5 @@
+import { getDeviceFile } from "../lib/deviceFiles";
+import { AddPdfHere } from "../features/reader/AddPdfHere";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Bookmark as BookmarkIcon, BookmarkCheck, ChevronLeft, ChevronRight, List, Maximize2, NotebookPen, Trash2, ZoomIn, ZoomOut } from "lucide-react";
@@ -25,6 +27,8 @@ export function ReaderPage() {
   const [book, setBook] = useState<Book | null>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [missing, setMissing] = useState<Book | null>(null);   // the PDF is not on this device yet
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);            // multiplier on top of "fit width"
   const [natural, setNatural] = useState<number | null>(null);   // page-1 width at scale 1
@@ -57,7 +61,11 @@ export function ReaderPage() {
         if (prog) revision.current = prog.revision;
         if (wantedPage >= 1) setPage(Math.min(wantedPage, b.pdf.page_count));
         else if (prog) setPage(Math.min(prog.page, b.pdf.page_count));
-        task = pdfjs.getDocument({ url: `/api/books/${bookId}/file`, withCredentials: true });
+        // Prefer the copy kept on this device; fall back to the server's copy for books added before.
+        const local = await getDeviceFile(b.pdf.sha256);
+        if (local) task = pdfjs.getDocument({ data: new Uint8Array(await local.arrayBuffer()) });
+        else if (b.pdf.on_server) task = pdfjs.getDocument({ url: `/api/books/${bookId}/file`, withCredentials: true });
+        else { setMissing(b); return; }
         const doc = await task.promise;
         if (dead) return;
         const first = await doc.getPage(1);
@@ -70,7 +78,7 @@ export function ReaderPage() {
       }
     })();
     return () => { dead = true; void task?.destroy(); };
-  }, [bookId]);
+  }, [bookId, reloadKey]);
 
   // Width of the reading area, for "fit to width".
   useEffect(() => {
@@ -222,6 +230,8 @@ export function ReaderPage() {
             <p className="text-lg font-medium">{error}</p>
             <Link to={`/library/${bookId}`} className="mt-4 inline-block text-accent-text underline">Back to the book</Link>
           </div>
+        ) : missing ? (
+          <AddPdfHere book={missing} onReady={() => { setMissing(null); setReloadKey((k) => k + 1); }} />
         ) : pdf ? (
           <PdfCanvas pdf={pdf} page={page} scale={scale} onError={onCanvasError} />
         ) : (

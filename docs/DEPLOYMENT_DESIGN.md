@@ -1,6 +1,6 @@
 # Deployment design: hosted app, PDFs stay on each device
 
-Status: **proposal, waiting for approval. Nothing here is built yet.**
+Status: **approved. Step 1 (PDFs stored on the device) is built; steps 2 to 6 are not.**
 
 ## Goal
 

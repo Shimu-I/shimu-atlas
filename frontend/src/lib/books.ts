@@ -25,7 +25,7 @@ export interface Book {
   rating: number | null;
   review: string | null;
   reading_status: Status;
-  pdf: { page_count: number; size_bytes: number; original_filename: string } | null;
+  pdf: { page_count: number; size_bytes: number; original_filename: string; sha256: string; on_server: boolean } | null;
   has_cover: boolean;
   created_at: string;
   updated_at: string;

@@ -111,3 +111,10 @@
 - Bug from the earlier speed pass, found here and fixed: replies of "204 No content" (all deletes) did not empty the in-memory cache, so a deleted item could briefly reappear from memory. Regression test added.
 - Real-browser check (production build, real backend): create from the reader, reload, search, tag filter, trash and restore, delete the book and keep the note, phone layout (no overflow, tap targets 44 px or more), no console errors.
 - Not built yet: highlights (2b), full-text ranking and export (2c), a "Recent notes" card on Home.
+
+## Deployment step 1: PDFs stay on the device
+- New add-book flow in the browser: the file's SHA-256, page count, title, author and a small cover are read with pdf.js on the device. The PDF is stored in the browser's Origin Private File System under its fingerprint, and the server receives only the details and cover (`POST /api/books/register`). Browsers without OPFS fall back to the old upload.
+- The reader opens the copy on this device first, then the server's copy for books added before this change. A device without the file shows "Add the PDF on this device"; it checks the fingerprint, so a different file is refused. Notes, bookmarks and progress work either way.
+- Deleting a book also removes this device's copy. Deleting a device-only book never touches the server's books folder (tested).
+- Tests: 4 new backend tests (register, duplicate, bad input, bad cover, login required). Real-browser check: import, duplicate refused, reader makes no `/file` request, a second browser profile is asked for the PDF, a wrong file is rejected, the right file opens, delete clears device storage.
+- Honest limit: a browser may clear stored PDFs when the device is low on space. The app asks for persistent storage, and only the PDF is ever lost, never notes or progress. Keep your original files.

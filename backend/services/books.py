@@ -208,6 +208,59 @@ def save_upload(db: Session, settings: Settings, upload: UploadFile) -> Book:
         tmp.unlink(missing_ok=True)
 
 
+def register_device_book(db: Session, settings: Settings, *, sha256: str, filename: str, size_bytes: int,
+                         page_count: int, meta_title: str | None, meta_author: str | None,
+                         cover_jpeg: bytes | None) -> Book:
+    """Add a book whose PDF stays on the owner's device. The server keeps only the fingerprint,
+    the details read by the browser and a small cover. `stored_name` stays empty: no file here."""
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        raise InvalidPdf("The file fingerprint is not valid.")
+    if page_count < 1 or size_bytes < 1:
+        raise InvalidPdf("This PDF has no pages.")
+    existing = db.exec(select(BookFile).where(BookFile.sha256 == sha256)).first()
+    if existing:
+        book = db.get(Book, existing.book_id)
+        raise DuplicateBook(existing.book_id, book.title if book else "an existing book")
+    if cover_jpeg is not None and (len(cover_jpeg) > 2 * 1024 * 1024 or not cover_jpeg.startswith(b"\xff\xd8")):
+        cover_jpeg = None  # only a real, small JPEG is accepted; a bad cover never blocks adding
+    filename = (filename or "book.pdf")[-255:]
+    cover_path: Path | None = None
+    try:
+        settings.ensure_dirs()
+        cover_name = None
+        if cover_jpeg:
+            cover_name = f"{sha256}.jpg"
+            cover_path = settings.covers_dir / cover_name
+            cover_path.write_bytes(cover_jpeg)
+        book = Book(title=clean_title(meta_title, filename))
+        authors = split_authors(meta_author)
+        if not authors and (not meta_title or book.title == title_author_from_filename(filename)[0]):
+            guessed = title_author_from_filename(filename)[1]
+            authors = [guessed] if guessed else []
+        db.add(book)
+        db.flush()
+        db.add(BookFile(book_id=book.id, sha256=sha256, original_filename=filename, size_bytes=size_bytes,
+                        page_count=page_count, stored_name="", cover_name=cover_name))
+        _set_authors(db, book, authors)
+        db.commit()
+        db.refresh(book)
+        return book
+    except IntegrityError:
+        db.rollback()
+        winner = db.exec(select(BookFile).where(BookFile.sha256 == sha256)).first()
+        if winner:  # the winner owns the cover file
+            b = db.get(Book, winner.book_id)
+            raise DuplicateBook(winner.book_id, b.title if b else "an existing book") from None
+        if cover_path:
+            cover_path.unlink(missing_ok=True)
+        raise
+    except Exception:
+        db.rollback()
+        if cover_path:
+            cover_path.unlink(missing_ok=True)
+        raise
+
+
 # ---------------------------------------------------------------- helpers
 
 def _set_authors(db: Session, book: Book, names: list[str]) -> None:
@@ -333,7 +386,8 @@ def delete_book(db: Session, settings: Settings, book: Book) -> None:
     files = db.exec(select(BookFile).where(BookFile.book_id == book.id)).all()
     to_remove = []
     for f in files:
-        to_remove.append(settings.books_dir / f.stored_name)
+        if f.stored_name:  # device-only books have no file on the server
+            to_remove.append(settings.books_dir / f.stored_name)
         if f.cover_name:
             to_remove.append(settings.covers_dir / f.cover_name)
         db.delete(f)

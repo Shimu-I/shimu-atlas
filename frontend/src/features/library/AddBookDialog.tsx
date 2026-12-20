@@ -5,6 +5,38 @@ import { api, ApiError } from "../../lib/api";
 import type { Book } from "../../lib/books";
 import { Dialog } from "../../components/ui/Dialog";
 import { Button } from "../../components/ui/Button";
+import { deviceFilesSupported, requestPersistence, saveDeviceFile, sha256Hex, removeDeviceFile } from "../../lib/deviceFiles";
+import { MAX_PDF_MB, PdfImportError, readPdfDetails } from "../../lib/pdfImport";
+
+/** Reads the PDF in this browser, keeps the file on this device and sends only details and a small cover to the server. */
+async function importOnDevice(file: File): Promise<Book> {
+  if (file.size > MAX_PDF_MB * 1024 * 1024) throw new PdfImportError(`This file is larger than the ${MAX_PDF_MB} MB limit.`);
+  const details = await readPdfDetails(file);
+  const sha = await sha256Hex(file);
+  const fd = new FormData();
+  fd.append("sha256", sha);
+  fd.append("filename", file.name);
+  fd.append("size_bytes", String(file.size));
+  fd.append("page_count", String(details.pageCount));
+  if (details.title) fd.append("title", details.title);
+  if (details.author) fd.append("author", details.author);
+  if (details.cover) fd.append("cover", details.cover, "cover.jpg");
+  let book: Book;
+  try {
+    book = await api<Book>("/api/books/register", { method: "POST", body: fd });
+  } catch (e) {
+    // Already in the library from another device: keep a copy here too, so it opens without the network.
+    if (e instanceof ApiError && e.status === 409) await saveDeviceFile(sha, file).catch(() => undefined);
+    throw e;
+  }
+  try { await saveDeviceFile(sha, file); } catch {
+    await api(`/api/books/${book.id}`, { method: "DELETE" }).catch(() => undefined);
+    await removeDeviceFile(sha);
+    throw new PdfImportError("This device could not store the PDF. Free some space and try again.");
+  }
+  void requestPersistence();
+  return book;
+}
 
 type Item = {
   id: number; name: string;
@@ -13,7 +45,7 @@ type Item = {
 };
 let seq = 1;
 
-/** Uploads PDFs one at a time. Titles and authors are read from the PDF itself and can be edited afterwards. */
+/** Adds PDFs one at a time (the file stays on this device when the browser supports it). Titles and authors are read from the PDF itself and can be edited afterwards. */
 export function AddBookDialog({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
@@ -30,15 +62,19 @@ export function AddBookDialog({ open, onClose, onAdded }: { open: boolean; onClo
     let added = 0;
     for (let i = 0; i < files.length; i++) {
       const { id } = queued[i];
-      const fd = new FormData();
-      fd.append("file", files[i]);
       try {
-        const book = await api<Book>("/api/books/upload", { method: "POST", body: fd });
+        let book: Book;
+        if (deviceFilesSupported()) book = await importOnDevice(files[i]);
+        else {
+          const fd = new FormData();
+          fd.append("file", files[i]);
+          book = await api<Book>("/api/books/upload", { method: "POST", body: fd });
+        }
         patch(id, { state: "done", bookId: book.id, message: `Added as “${book.title}”` });
         added++;
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) patch(id, { state: "duplicate", message: e.message, bookId: Number(e.data.book_id) });
-        else patch(id, { state: "error", message: e instanceof ApiError ? e.message : "Upload failed. Is the server running?" });
+        else patch(id, { state: "error", message: e instanceof ApiError || e instanceof PdfImportError ? e.message : "Upload failed. Is the server running?" });
       }
     }
     setBusy(false);
