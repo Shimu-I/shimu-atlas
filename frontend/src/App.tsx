@@ -13,7 +13,7 @@ import { Suspense } from "react";
 import { Skeleton } from "./components/ui/Skeleton";
 import { Stub } from "./pages/Stub";
 
-type Auth = { state: "loading" } | { state: "setup" } | { state: "login" } | { state: "in"; username: string; authRequired: boolean } | { state: "offline" };
+type Auth = { state: "loading" } | { state: "setup"; needsKey: boolean } | { state: "login"; needsKey?: boolean } | { state: "in"; username: string; authRequired: boolean } | { state: "offline" };
 
 export default function App() {
   const [auth, setAuth] = useState<Auth>({ state: "loading" });
@@ -24,8 +24,8 @@ export default function App() {
       setAuth({ state: "in", username: me.username, authRequired: me.auth_required !== false });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        const s = await api<{ setup_required: boolean }>("/api/auth/status").catch(() => null);
-        setAuth(s ? { state: s.setup_required ? "setup" : "login" } : { state: "offline" });
+        const s = await api<{ setup_required: boolean; setup_key_required?: boolean }>("/api/auth/status").catch(() => null);
+        setAuth(s ? (s.setup_required ? { state: "setup", needsKey: !!s.setup_key_required } : { state: "login" }) : { state: "offline" });
       } else setAuth({ state: "offline" });
     }
   }, []);
@@ -52,7 +52,7 @@ export default function App() {
         <Button variant="primary" className="mt-6 self-start" onClick={() => { setAuth({ state: "loading" }); void refresh(); }}>Try again</Button>
       </main>
     );
-  if (auth.state === "setup" || auth.state === "login") return <AuthPage setup={auth.state === "setup"} onDone={refresh} />;
+  if (auth.state === "setup" || auth.state === "login") return <AuthPage setup={auth.state === "setup"} needsKey={auth.state === "setup" && auth.needsKey} onDone={refresh} />;
 
   return (
     <Routes>

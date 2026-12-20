@@ -7,7 +7,7 @@ from backend.tests.conftest import CREDS
 
 
 def test_status_requires_setup_on_fresh_install(client):
-    assert client.get("/api/auth/status").json() == {"auth_required": True, "setup_required": True}
+    assert client.get("/api/auth/status").json() == {"auth_required": True, "setup_required": True, "setup_key_required": False}
 
 
 def test_setup_creates_owner_and_logs_in(client):
@@ -15,7 +15,7 @@ def test_setup_creates_owner_and_logs_in(client):
     assert r.status_code == 201
     assert r.json()["username"] == "shimu"
     assert client.get("/api/auth/me").json()["username"] == "shimu"
-    assert client.get("/api/auth/status").json() == {"auth_required": True, "setup_required": False}
+    assert client.get("/api/auth/status").json() == {"auth_required": True, "setup_required": False, "setup_key_required": False}
 
 
 def test_setup_only_allowed_once(logged_in):
@@ -98,7 +98,7 @@ def test_login_is_off_by_default(tmp_path):
     )
     with TestClient(app) as c:
         SQLModel.metadata.create_all(app.state.engine)
-        assert c.get("/api/auth/status").json() == {"auth_required": False, "setup_required": False}
+        assert c.get("/api/auth/status").json() == {"auth_required": False, "setup_required": False, "setup_key_required": False}
         me = c.get("/api/auth/me")
         assert me.status_code == 200 and me.json()["auth_required"] is False
         assert c.get("/api/books").status_code == 200

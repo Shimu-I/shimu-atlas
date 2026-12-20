@@ -112,6 +112,8 @@ def _get_or_404(db: Session, book_id: int) -> Book:
 
 @router.post("/books/upload", response_model=BookOut, status_code=201)
 def upload_book(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    if not request.app.state.settings.allow_server_pdfs:
+        raise HTTPException(403, "This server does not keep PDFs. Add the book from the app; the file stays on your device.")
     try:
         book = svc.save_upload(db, request.app.state.settings, file)
     except svc.DuplicateBook as e:

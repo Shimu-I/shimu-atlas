@@ -1,0 +1,17 @@
+.git
+.github
+.env
+.env.*
+data/
+**/node_modules
+frontend/dist
+**/__pycache__
+**/*.pyc
+.pytest_cache
+backend/tests
+docs
+scripts
+*.pdf
+*.pdf.txt
+*.dump
+*.sql
