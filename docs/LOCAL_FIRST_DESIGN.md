@@ -1,6 +1,6 @@
 # Local-first design: instant on every device, free hosting
 
-Status: **proposal, waiting for approval. Nothing here is built yet.**
+Status: **approved. Step 1 (uids and change log) is built; steps 2 to 8 are not.**
 
 ## Why
 
@@ -101,9 +101,9 @@ the free Render and Neon plans. No paid service or API is added.
 8. Then hosting: owner login, Render and Neon files, deploy workflow
    (steps 2 to 6 of `DEPLOYMENT_DESIGN.md`).
 
-## Decision needed
+## Decision made: links do not change
 
-URLs today use number ids (`/read/3`). Moving to UUIDs in URLs is cleaner, but
-old bookmarks to your own pages would stop working. Default: keep working
-number links on the laptop copy and use UUIDs in the new app. Tell me if you
-would rather not change links at all.
+Existing number links such as `/read/3` and `/notes/5` keep working everywhere.
+Each item also gets a hidden UUID (`uid`) that devices use to recognise it. An
+item created while offline has no number yet, so it opens at a temporary link
+(for example `/notes/u-<uid>`) and moves to its number link once synced.

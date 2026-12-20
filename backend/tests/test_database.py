@@ -82,3 +82,29 @@ def test_migrations_can_be_reversed_and_reapplied(tmp_path):
     command.upgrade(cfg, "head")
     command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
+
+
+def test_uid_migration_keeps_existing_rows_and_logs_them(tmp_path):
+    """A library that already has books, notes and bookmarks gets a unique uid for each and one log row each."""
+    from sqlalchemy import create_engine, text
+
+    url = _fresh_url(tmp_path, "uid.db")
+    cfg = _config(url)
+    command.upgrade(cfg, "0005")
+    eng = create_engine(url)
+    with eng.begin() as c:
+        for i in (1, 2, 3):
+            c.execute(text("INSERT INTO books (id, title, physical_copy, reading_status, created_at, updated_at) "
+                           "VALUES (:i, 'B', false, 'not_started', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"), {"i": i})
+        c.execute(text("INSERT INTO notes (id, body, origin, revision, created_at, updated_at) "
+                       "VALUES (1, 'x', 'user', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+        c.execute(text("INSERT INTO bookmarks (id, book_id, page, created_at) VALUES (1, 1, 4, CURRENT_TIMESTAMP)"))
+    command.upgrade(cfg, "head")
+    with eng.connect() as c:
+        for t, n in (("books", 3), ("notes", 1), ("bookmarks", 1)):
+            uids = [r[0] for r in c.execute(text(f"SELECT uid FROM {t}"))]
+            assert len(uids) == n and len(set(uids)) == n and all(len(u) == 36 for u in uids)
+        assert c.execute(text("SELECT count(*) FROM change_log")).scalar() == 5
+    command.downgrade(cfg, "0005")
+    command.upgrade(cfg, "head")
+    eng.dispose()

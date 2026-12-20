@@ -2,6 +2,7 @@ from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 from backend.models.auth import utcnow
+from backend.models.library import new_uid
 
 
 class Note(SQLModel, table=True):
@@ -12,6 +13,7 @@ class Note(SQLModel, table=True):
     __tablename__ = "notes"
 
     id: int | None = Field(default=None, primary_key=True)
+    uid: str = Field(default_factory=new_uid, unique=True, index=True, max_length=36)
     title: str | None = Field(default=None, max_length=200)
     body: str = ""
     origin: str = Field(default="user", max_length=20)

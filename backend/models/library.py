@@ -1,3 +1,5 @@
+import uuid
+
 from pydantic import NaiveDatetime
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
@@ -22,10 +24,16 @@ class Category(SQLModel, table=True):
     name: str = Field(index=True, unique=True, max_length=100)
 
 
+def new_uid() -> str:
+    """Identity made on any device, so items created offline never clash. The number id stays for links."""
+    return str(uuid.uuid4())
+
+
 class Book(SQLModel, table=True):
     __tablename__ = "books"
 
     id: int | None = Field(default=None, primary_key=True)
+    uid: str = Field(default_factory=new_uid, unique=True, index=True, max_length=36)
     title: str = Field(index=True, max_length=300)
     publisher: str | None = Field(default=None, max_length=200)
     edition: str | None = Field(default=None, max_length=100)
@@ -99,6 +107,7 @@ class Bookmark(SQLModel, table=True):
     __table_args__ = (UniqueConstraint("book_id", "page", name="uq_bookmarks_book_page"),)
 
     id: int | None = Field(default=None, primary_key=True)
+    uid: str = Field(default_factory=new_uid, unique=True, index=True, max_length=36)
     book_id: int = Field(foreign_key="books.id", index=True)
     page: int = Field(ge=1)
     label: str | None = Field(default=None, max_length=120)
