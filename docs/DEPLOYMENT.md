@@ -45,7 +45,7 @@ Treat the whole string like a password. Do not paste it into chat, Git or screen
 1. Render dashboard, **New**, **Blueprint**.
 2. Connect GitHub and choose the repository `Shimu-I/shimu-atlas`.
 3. Choose the branch (`setup/init` now).
-4. Render reads `render.yaml` and asks for `ATLAS_DATABASE_URL`. Paste the Neon string. Click **Apply**.
+4. Render reads `render.yaml` and asks for `ATLAS_DATABASE_URL`. Paste the Supabase session-pooler string. Click **Apply**.
 5. Wait for the first build (several minutes). Status becomes **Live**.
 
 ### 3. Create your account
