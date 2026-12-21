@@ -139,3 +139,9 @@
 - CI now also runs on pushes to `setup/init` (so Render's `checksPass` has checks to wait for) and has a 6th job that builds the image, proves a public server without a key refuses to start, and that the running container serves the app, protects the API and rejects setup without the key.
 - Verified here: the exact start command natively in public mode (refusal, health, app, 401, setup 403 then 201, Secure cookie). Not verified here: the image build itself (Docker Hub is blocked in this sandbox); CI does it.
 - `docs/DEPLOYMENT.md` has the one-time click-by-click steps. Deployment waits for covers to move into the database.
+
+## Covers move into the database
+- New table `book_covers` (migration 0008). New books (browser import and the old upload) keep their cover picture in the database, so a host with no permanent disk, such as Render free, loses nothing on restart. `book_files.cover_name` stays as the "has a cover" marker, so the API and sync are unchanged.
+- `GET /api/books/{id}/cover` serves from the database with `Cache-Control: private, max-age=86400` and an ETag; a browser that already has the picture gets a 304 with no body.
+- Covers saved on disk before this change are still shown: the first view reads the file and copies it into the database. Deleting a book removes its cover row.
+- 5 new tests (covers survive a wiped disk, ETag and 304, legacy disk cover moved in, no-cover 404, delete cleans up, migration up/down/up). 145 on SQLite; 144 passed and 1 skipped on PostgreSQL. Real-browser check: imported a PDF, the Library cover rendered (360 x 509) with the covers folder empty and no console errors.

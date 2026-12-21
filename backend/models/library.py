@@ -1,7 +1,7 @@
 import uuid
 
 from pydantic import NaiveDatetime
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import Column, LargeBinary, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from backend.models.auth import utcnow
@@ -73,6 +73,15 @@ class BookFile(SQLModel, table=True):
     stored_name: str = Field(max_length=80)  # "<sha256>.pdf"; never derived from user input
     cover_name: str | None = Field(default=None, max_length=80)
     created_at: NaiveDatetime = Field(default_factory=utcnow)
+
+
+class BookCover(SQLModel, table=True):
+    """The small cover picture (JPEG), kept in the database so it survives a host with no permanent disk."""
+
+    __tablename__ = "book_covers"
+
+    book_id: int = Field(foreign_key="books.id", primary_key=True)
+    content: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
 
 
 class StatusEvent(SQLModel, table=True):

@@ -108,3 +108,25 @@ def test_uid_migration_keeps_existing_rows_and_logs_them(tmp_path):
     command.downgrade(cfg, "0005")
     command.upgrade(cfg, "head")
     eng.dispose()
+
+
+def test_cover_migration_up_down_up_keeps_books(tmp_path):
+    from sqlalchemy import create_engine, text
+
+    url = _fresh_url(tmp_path, "cov.db")
+    cfg = _config(url)
+    command.upgrade(cfg, "0007")
+    eng = create_engine(url)
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO books (id, uid, title, physical_copy, reading_status, created_at, updated_at) "
+                       "VALUES (1, 'u-1', 'B', false, 'not_started', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+    command.upgrade(cfg, "head")
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO book_covers (book_id, content) VALUES (1, :b)"), {"b": b"\xff\xd8\xff"})
+        assert bytes(c.execute(text("SELECT content FROM book_covers WHERE book_id = 1")).scalar()) == b"\xff\xd8\xff"
+    command.downgrade(cfg, "0007")
+    command.upgrade(cfg, "head")
+    with eng.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM books")).scalar() == 1
+        assert c.execute(text("SELECT count(*) FROM book_covers")).scalar() == 0
+    eng.dispose()

@@ -20,6 +20,7 @@ from backend.models.library import (
     Author,
     Book,
     BookAuthor,
+    BookCover,
     BookFile,
     Bookmark,
     Category,
@@ -137,7 +138,6 @@ def save_upload(db: Session, settings: Settings, upload: UploadFile) -> Book:
     limit = settings.max_upload_mb * 1024 * 1024
     tmp = settings.books_dir / f".upload-{secrets.token_hex(8)}.tmp"
     final: Path | None = None
-    cover_path: Path | None = None
     try:
         digest = hashlib.sha256()
         size = 0
@@ -164,11 +164,7 @@ def save_upload(db: Session, settings: Settings, upload: UploadFile) -> Book:
         info = inspect_pdf(tmp)
         final = settings.books_dir / f"{sha}.pdf"
         tmp.replace(final)
-        cover_name = None
-        if info.cover_jpeg:
-            cover_name = f"{sha}.jpg"
-            cover_path = settings.covers_dir / cover_name
-            cover_path.write_bytes(info.cover_jpeg)
+        cover_name = f"{sha}.jpg" if info.cover_jpeg else None   # marks "has a cover"; the picture is in the database
 
         filename = (upload.filename or "book.pdf")[-255:]
         book = Book(title=clean_title(info.title, filename))
@@ -181,6 +177,8 @@ def save_upload(db: Session, settings: Settings, upload: UploadFile) -> Book:
         db.flush()
         db.add(BookFile(book_id=book.id, sha256=sha, original_filename=filename, size_bytes=size,
                         page_count=info.page_count, stored_name=f"{sha}.pdf", cover_name=cover_name))
+        if info.cover_jpeg:
+            db.add(BookCover(book_id=book.id, content=info.cover_jpeg))
         _set_authors(db, book, authors)
         db.commit()
         db.refresh(book)
@@ -193,16 +191,14 @@ def save_upload(db: Session, settings: Settings, upload: UploadFile) -> Book:
         if winner:
             book = db.get(Book, winner.book_id)
             raise DuplicateBook(winner.book_id, book.title if book else "an existing book") from None
-        for p in (final, cover_path):
-            if p is not None:
-                p.unlink(missing_ok=True)
+        if final is not None:
+            final.unlink(missing_ok=True)
         raise
     except Exception:
         db.rollback()
-        # A failed add must not leave orphan files behind.
-        for p in (final, cover_path):
-            if p is not None:
-                p.unlink(missing_ok=True)
+        # A failed add must not leave an orphan file behind.
+        if final is not None:
+            final.unlink(missing_ok=True)
         raise
     finally:
         tmp.unlink(missing_ok=True)
@@ -224,14 +220,8 @@ def register_device_book(db: Session, settings: Settings, *, sha256: str, filena
     if cover_jpeg is not None and (len(cover_jpeg) > 2 * 1024 * 1024 or not cover_jpeg.startswith(b"\xff\xd8")):
         cover_jpeg = None  # only a real, small JPEG is accepted; a bad cover never blocks adding
     filename = (filename or "book.pdf")[-255:]
-    cover_path: Path | None = None
     try:
-        settings.ensure_dirs()
-        cover_name = None
-        if cover_jpeg:
-            cover_name = f"{sha256}.jpg"
-            cover_path = settings.covers_dir / cover_name
-            cover_path.write_bytes(cover_jpeg)
+        cover_name = f"{sha256}.jpg" if cover_jpeg else None   # marks "has a cover"; the picture is in the database
         book = Book(title=clean_title(meta_title, filename))
         authors = split_authors(meta_author)
         if not authors and (not meta_title or book.title == title_author_from_filename(filename)[0]):
@@ -241,6 +231,8 @@ def register_device_book(db: Session, settings: Settings, *, sha256: str, filena
         db.flush()
         db.add(BookFile(book_id=book.id, sha256=sha256, original_filename=filename, size_bytes=size_bytes,
                         page_count=page_count, stored_name="", cover_name=cover_name))
+        if cover_jpeg:
+            db.add(BookCover(book_id=book.id, content=cover_jpeg))
         _set_authors(db, book, authors)
         db.commit()
         db.refresh(book)
@@ -248,16 +240,12 @@ def register_device_book(db: Session, settings: Settings, *, sha256: str, filena
     except IntegrityError:
         db.rollback()
         winner = db.exec(select(BookFile).where(BookFile.sha256 == sha256)).first()
-        if winner:  # the winner owns the cover file
+        if winner:
             b = db.get(Book, winner.book_id)
             raise DuplicateBook(winner.book_id, b.title if b else "an existing book") from None
-        if cover_path:
-            cover_path.unlink(missing_ok=True)
         raise
     except Exception:
         db.rollback()
-        if cover_path:
-            cover_path.unlink(missing_ok=True)
         raise
 
 
@@ -382,6 +370,27 @@ def update_book(db: Session, book: Book, changes: dict) -> Book:
     return book
 
 
+def get_cover(db: Session, settings: Settings, book_id: int) -> bytes | None:
+    """The cover picture, or None. Covers saved on disk before they moved to the database are read from the
+    disk once and copied into the database, so they survive a host that wipes its disk."""
+    row = db.get(BookCover, book_id)
+    if row is not None:
+        return row.content
+    f = db.exec(select(BookFile).where(BookFile.book_id == book_id)).first()
+    if f is None or not f.cover_name:
+        return None
+    path = settings.covers_dir / f.cover_name
+    if not path.is_file():
+        return None
+    data = path.read_bytes()
+    try:
+        db.add(BookCover(book_id=book_id, content=data))
+        db.commit()
+    except IntegrityError:   # another request copied it first
+        db.rollback()
+    return data
+
+
 def delete_book(db: Session, settings: Settings, book: Book) -> None:
     files = db.exec(select(BookFile).where(BookFile.book_id == book.id)).all()
     to_remove = []
@@ -389,8 +398,10 @@ def delete_book(db: Session, settings: Settings, book: Book) -> None:
         if f.stored_name:  # device-only books have no file on the server
             to_remove.append(settings.books_dir / f.stored_name)
         if f.cover_name:
-            to_remove.append(settings.covers_dir / f.cover_name)
+            to_remove.append(settings.covers_dir / f.cover_name)   # only exists for covers saved before they moved to the database
         db.delete(f)
+    for c in db.exec(select(BookCover).where(BookCover.book_id == book.id)).all():
+        db.delete(c)
     for ev in db.exec(select(StatusEvent).where(StatusEvent.book_id == book.id)).all():
         db.delete(ev)
     for rp in db.exec(select(ReadingProgress).where(ReadingProgress.book_id == book.id)).all():
