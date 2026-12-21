@@ -36,6 +36,9 @@ class Settings(BaseSettings):
             if not self.setup_token or len(self.setup_token) < 16:
                 raise ValueError("ATLAS_PUBLIC=true needs ATLAS_SETUP_TOKEN of at least 16 characters, "
                                  "or a stranger could create the owner account first.")
+            if not (self.database_url or "").startswith(("postgresql://", "postgres://", "postgresql+psycopg://")):
+                raise ValueError("ATLAS_PUBLIC=true needs ATLAS_DATABASE_URL set to a PostgreSQL address. "
+                                 "Without it the server would use a SQLite file on a disk that is wiped on every restart.")
             self.cookie_secure = True
             self.allow_server_pdfs = False
         return self

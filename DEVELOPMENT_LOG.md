@@ -145,3 +145,8 @@
 - `GET /api/books/{id}/cover` serves from the database with `Cache-Control: private, max-age=86400` and an ETag; a browser that already has the picture gets a 304 with no body.
 - Covers saved on disk before this change are still shown: the first view reads the file and copies it into the database. Deleting a book removes its cover row.
 - 5 new tests (covers survive a wiped disk, ETag and 304, legacy disk cover moved in, no-cover 404, delete cleans up, migration up/down/up). 145 on SQLite; 144 passed and 1 skipped on PostgreSQL. Real-browser check: imported a PDF, the Library cover rendered (360 x 509) with the covers folder empty and no console errors.
+
+## Supabase, PostgreSQL only
+- The live database is a Supabase project in Singapore (PostgreSQL 17). Render cannot make IPv6 connections and Supabase's direct address is IPv6-only on the free plan, so the app uses the **session pooler** address (port 5432). Documented in `docs/DEPLOYMENT.md`.
+- `ATLAS_PUBLIC=true` now also refuses to start unless `ATLAS_DATABASE_URL` is a PostgreSQL address (no silent fall back to SQLite on a wiped disk). 6 new tests.
+- CI backend jobs now run on PostgreSQL 17 (the same version as the live database) for Python 3.12 and 3.13; the SQLite job is gone. The public-server tests run only on PostgreSQL. 149 passed, 1 skipped locally on PostgreSQL 16.

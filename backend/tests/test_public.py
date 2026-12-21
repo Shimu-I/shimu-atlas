@@ -11,15 +11,25 @@ from backend.tests.conftest import CREDS, TEST_DB_URL, reset_postgres
 KEY = "k" * 20
 
 
+PG_URL = "postgresql://atlas:x@127.0.0.1:5432/atlas"
+
+
 def make(tmp_path, **over) -> Settings:
     base = dict(data_dir=tmp_path / "data", database_url=TEST_DB_URL, frontend_dist=tmp_path / "no-dist",
                 auth_required=True, _env_file=None)
     return Settings(**{**base, **over})
 
 
+def make_public(tmp_path, **over) -> Settings:
+    """A public settings object that does not need a live database (only the address is checked)."""
+    return make(tmp_path, public=True, setup_token=KEY, database_url=over.pop("database_url", PG_URL), **over)
+
+
 @pytest.fixture
 def public_client(tmp_path):
-    app = create_app(make(tmp_path, public=True, setup_token=KEY))
+    if not TEST_DB_URL:
+        pytest.skip("A public server only runs on PostgreSQL: set ATLAS_TEST_DATABASE_URL")
+    app = create_app(make_public(tmp_path, database_url=TEST_DB_URL))
     with TestClient(app, base_url="https://testserver") as c:   # secure cookies are only sent over https
         if TEST_DB_URL:
             reset_postgres(app.state.engine)
@@ -31,18 +41,29 @@ def public_client(tmp_path):
 
 def test_public_refuses_to_start_without_login(tmp_path):
     with pytest.raises(ValidationError, match="ATLAS_AUTH_REQUIRED"):
-        make(tmp_path, public=True, auth_required=False, setup_token=KEY)
+        make_public(tmp_path, auth_required=False)
 
 
 @pytest.mark.parametrize("token", [None, "", "short"])
 def test_public_refuses_to_start_without_a_strong_setup_key(tmp_path, token):
     with pytest.raises(ValidationError, match="ATLAS_SETUP_TOKEN"):
-        make(tmp_path, public=True, setup_token=token)
+        make(tmp_path, public=True, setup_token=token, database_url=PG_URL)
 
 
 def test_public_forces_secure_cookies_and_no_server_pdfs(tmp_path):
-    s = make(tmp_path, public=True, setup_token=KEY, cookie_secure=False, allow_server_pdfs=True)
+    s = make_public(tmp_path, cookie_secure=False, allow_server_pdfs=True)
     assert s.cookie_secure is True and s.allow_server_pdfs is False
+
+
+@pytest.mark.parametrize("url", [None, "", "sqlite:////data/atlas.db"])
+def test_public_refuses_to_start_on_sqlite(tmp_path, url):
+    with pytest.raises(ValidationError, match="PostgreSQL"):
+        make_public(tmp_path, database_url=url)
+
+
+@pytest.mark.parametrize("url", ["postgresql://u:p@h:5432/db", "postgres://u:p@h:5432/db"])
+def test_public_accepts_a_postgres_address(tmp_path, url):
+    assert make_public(tmp_path, database_url=url).public is True
 
 
 def test_not_public_is_unchanged(tmp_path):
