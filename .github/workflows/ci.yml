@@ -81,20 +81,40 @@ jobs:
   docker:
     name: Docker image builds and starts
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: atlas
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: atlas_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U atlas -d atlas_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB: postgresql://atlas:test@127.0.0.1:5432/atlas_test
+      KEY: ci-only-setup-key-123456
     steps:
       - uses: actions/checkout@v4
       - name: Build the image
         run: docker build -t shimu-atlas:ci .
       - name: A public server refuses to start without a setup key
         run: |
-          if docker run --rm -e ATLAS_PUBLIC=true -e ATLAS_AUTH_REQUIRED=true shimu-atlas:ci >/dev/null 2>&1; then
+          if docker run --rm --network host -e ATLAS_PUBLIC=true -e ATLAS_AUTH_REQUIRED=true -e ATLAS_DATABASE_URL="$DB" shimu-atlas:ci >/dev/null 2>&1; then
             echo "The server started without a setup key. It must refuse."; exit 1
           fi
           echo "OK: refused to start."
-      - name: It starts, serves the app and protects the API
+      - name: A public server refuses to start without a PostgreSQL address
         run: |
-          docker run -d --name atlas -p 8000:8000 \
-            -e ATLAS_PUBLIC=true -e ATLAS_AUTH_REQUIRED=true -e ATLAS_SETUP_TOKEN=ci-only-setup-key-123456 shimu-atlas:ci
+          if docker run --rm --network host -e ATLAS_PUBLIC=true -e ATLAS_AUTH_REQUIRED=true -e ATLAS_SETUP_TOKEN="$KEY" shimu-atlas:ci >/dev/null 2>&1; then
+            echo "The server started without a PostgreSQL address. It must refuse."; exit 1
+          fi
+          echo "OK: refused to start."
+      - name: It starts on PostgreSQL, serves the app and protects the API
+        run: |
+          docker run -d --name atlas --network host \
+            -e ATLAS_PUBLIC=true -e ATLAS_AUTH_REQUIRED=true -e ATLAS_SETUP_TOKEN="$KEY" -e ATLAS_DATABASE_URL="$DB" shimu-atlas:ci
           for i in $(seq 1 40); do curl -fs localhost:8000/api/health >/dev/null && break; sleep 2; done
           curl -fs localhost:8000/api/health
           curl -fs localhost:8000/ | grep -q 'id="root"'
