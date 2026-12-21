@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 
 from backend.config import Settings
 from backend.main import create_app
-from backend.models.library import Author, BookFile, StatusEvent
+from backend.models.library import BookCover, Author, BookFile, StatusEvent
 from backend.tests.conftest import CREDS
 from backend.tests.pdfs import make_pdf
 from sqlmodel import SQLModel
@@ -36,7 +36,8 @@ def test_upload_extracts_real_metadata_and_stores_by_hash(logged_in):
     books, covers = stored_files(logged_in)
     with Session(logged_in.app.state.engine) as db:
         sha = db.exec(select(BookFile)).one().sha256
-    assert books == [f"{sha}.pdf"] and covers == [f"{sha}.jpg"]
+    assert books == [f"{sha}.pdf"] and covers == []          # the cover lives in the database, not on the disk
+    assert logged_in.get(f"/api/books/{b['id']}/cover").content[:3] == b"\xff\xd8\xff"
 
 
 def test_title_falls_back_to_filename_when_metadata_missing_or_junk(logged_in):
@@ -197,8 +198,9 @@ def test_delete_removes_rows_files_and_orphans_but_keeps_other_books(logged_in):
     assert logged_in.delete(f"/api/books/{gone['id']}").status_code == 204
     assert logged_in.get(f"/api/books/{gone['id']}").status_code == 404
     assert logged_in.get(f"/api/books/{keep['id']}/file").status_code == 200
-    assert len(stored_files(logged_in)[0]) == 1 and len(stored_files(logged_in)[1]) == 1
+    assert len(stored_files(logged_in)[0]) == 1
     with Session(logged_in.app.state.engine) as db:
+        assert [c.book_id for c in db.exec(select(BookCover)).all()] == [keep["id"]]
         assert [a.name for a in db.exec(select(Author)).all()] == ["Shared Author"]
         assert db.exec(select(StatusEvent)).all() == []
     assert logged_in.get("/api/categories").json() == []
@@ -482,3 +484,43 @@ def test_register_ignores_bad_cover_and_delete_is_safe(logged_in, settings):
 
 def test_register_requires_login(client):
     assert client.post("/api/books/register", data={"sha256": SHA, "filename": "x.pdf", "size_bytes": "1", "page_count": "1"}).status_code in (401, 403)
+
+
+# ---------------------------------------------------------------- covers live in the database
+
+def test_cover_survives_a_wiped_disk_and_is_cached_with_an_etag(logged_in):
+    import shutil
+
+    b = add(logged_in, "wipe", title="Wipe", author="A B")
+    s: Settings = logged_in.app.state.settings
+    shutil.rmtree(s.covers_dir); shutil.rmtree(s.books_dir)       # a host that loses its disk on restart
+    r = logged_in.get(f"/api/books/{b['id']}/cover")
+    assert r.status_code == 200 and r.content[:3] == b"\xff\xd8\xff"
+    assert "max-age" in r.headers["cache-control"] and r.headers["etag"]
+    again = logged_in.get(f"/api/books/{b['id']}/cover", headers={"If-None-Match": r.headers["etag"]})
+    assert again.status_code == 304 and again.content == b""
+    assert logged_in.get(f"/api/books/{b['id']}/cover", headers={"If-None-Match": '"other"'}).status_code == 200
+
+
+def test_cover_saved_on_disk_before_the_change_is_moved_in_on_first_view(logged_in):
+    b = _register(logged_in).json()
+    s: Settings = logged_in.app.state.settings
+    with Session(logged_in.app.state.engine) as db:
+        db.delete(db.get(BookCover, b["id"]))                       # pretend it was an old, file-only cover
+        db.commit()
+    assert logged_in.get(f"/api/books/{b['id']}/cover").status_code == 404   # no file yet either
+    s.covers_dir.mkdir(parents=True, exist_ok=True)
+    (s.covers_dir / f"{SHA}.jpg").write_bytes(b"\xff\xd8\xff\xe0old-cover")
+    assert logged_in.get(f"/api/books/{b['id']}/cover").content.endswith(b"old-cover")
+    (s.covers_dir / f"{SHA}.jpg").unlink()
+    assert logged_in.get(f"/api/books/{b['id']}/cover").content.endswith(b"old-cover")   # now served from the database
+
+
+def test_book_without_a_cover_returns_404_and_deleting_removes_the_picture(logged_in):
+    r = logged_in.post("/api/books/register", data={"sha256": "9" * 64, "filename": "N.pdf", "size_bytes": "5", "page_count": "3"})
+    assert r.json()["has_cover"] is False
+    assert logged_in.get(f"/api/books/{r.json()['id']}/cover").status_code == 404
+    b = _register(logged_in).json()
+    assert logged_in.delete(f"/api/books/{b['id']}").status_code == 204
+    with Session(logged_in.app.state.engine) as db:
+        assert db.exec(select(BookCover)).all() == []

@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from datetime import datetime
 from typing import Literal
@@ -195,14 +196,14 @@ def delete_book(book_id: int, request: Request, db: Session = Depends(get_db)) -
 @router.get("/books/{book_id}/cover")
 def get_cover(book_id: int, request: Request, db: Session = Depends(get_db)):
     _get_or_404(db, book_id)
-    f = svc.files_for(db, [book_id]).get(book_id)
-    if not f or not f.cover_name:
+    data = svc.get_cover(db, request.app.state.settings, book_id)
+    if data is None:
         raise HTTPException(404, "No cover")
-    path = request.app.state.settings.covers_dir / f.cover_name
-    if not path.is_file():
-        raise HTTPException(404, "No cover")
-    return FileResponse(path, media_type="image/jpeg",
-                        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    etag = '"' + hashlib.sha256(data).hexdigest()[:24] + '"'
+    headers = {"Cache-Control": "private, max-age=86400", "ETag": etag, "X-Content-Type-Options": "nosniff"}
+    if request.headers.get("if-none-match") == etag:   # the browser already has this exact picture
+        return Response(status_code=304, headers=headers)
+    return Response(data, media_type="image/jpeg", headers=headers)
 
 
 @router.get("/books/{book_id}/file")

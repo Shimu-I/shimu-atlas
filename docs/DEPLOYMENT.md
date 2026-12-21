@@ -29,8 +29,6 @@ No tokens or deploy keys are stored in GitHub. Render must track the same branch
 
 ## One-time setup (you do these, I cannot sign in to your accounts)
 
-**Do this after the "covers in the database" change is merged** (see Not yet, below).
-
 ### 1. Get the Neon connection string (keep it private)
 1. Neon console, your project `shimu-atlas`, branch `production`.
 2. Click **Connect**. Pick database `neondb` and the owner role.
@@ -64,8 +62,6 @@ No tokens or deploy keys are stored in GitHub. Render must track the same branch
 
 ## Not yet
 
-* Covers are still saved on the server's disk. **Moving them into the database is the next change**, so they
-  survive restarts. Until then do not deploy.
 * Local-first sync in the browser (steps 3 to 7 of `LOCAL_FIRST_DESIGN.md`).
 
 ## Running the same image on your laptop (optional)
