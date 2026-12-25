@@ -5,25 +5,22 @@ import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 
 export function AuthPage({ setup, needsKey = false, onDone }: { setup: boolean; needsKey?: boolean; onDone: () => void }) {
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState("owner");
+  const [show, setShow] = useState(false);
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [setupKey, setSetupKey] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const mismatch = setup && confirm !== "" && confirm !== password;
-
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (setup && password !== confirm) { setError("Passwords do not match."); return; }
     setBusy(true); setError("");
     try {
       await api(setup ? "/api/auth/setup" : "/api/auth/login", { method: "POST", json: setup ? { username, password, setup_key: setupKey || undefined } : { username, password } });
       onDone();
     } catch (err) {
       setError(err instanceof ApiError
-        ? (err.status === 422 ? "Username needs 3+ characters and password 10+ characters." : err.message)
+        ? (err.status === 422 ? "Password needs at least 10 characters." : err.message)
         : "Could not reach the server. Is the backend running?");
     } finally { setBusy(false); }
   }
@@ -37,12 +34,15 @@ export function AuthPage({ setup, needsKey = false, onDone }: { setup: boolean; 
           {setup ? "Create your owner account. This is the only account and can be made once." : "Sign in to your library."}
         </p>
         <div className="flex flex-col gap-4">
-          <Input label="Username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
-          <Input label="Password" type="password" autoComplete={setup ? "new-password" : "current-password"}
+          {setup
+            ? <input type="text" name="username" autoComplete="username" value={username} readOnly hidden aria-hidden tabIndex={-1} />
+            : <Input label="Username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />}
+          <Input label="Password" type={show ? "text" : "password"} autoComplete={setup ? "new-password" : "current-password"}
             hint={setup ? "At least 10 characters." : undefined}
             value={password} onChange={(e) => setPassword(e.target.value)} required />
-          {setup && <Input label="Confirm password" type="password" autoComplete="new-password"
-            value={confirm} onChange={(e) => setConfirm(e.target.value)} error={mismatch ? "Passwords do not match." : undefined} required />}
+          <label className="flex items-center gap-2 text-sm text-muted">
+            <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password
+          </label>
           {setup && needsKey && <Input label="Setup key" type="password" autoComplete="off"
             hint="The key from your server settings (ATLAS_SETUP_TOKEN). It stops strangers creating the account."
             value={setupKey} onChange={(e) => setSetupKey(e.target.value)} required />}
