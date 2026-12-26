@@ -2,7 +2,7 @@ import { getDeviceFile } from "../lib/deviceFiles";
 import { AddPdfHere } from "../features/reader/AddPdfHere";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bookmark as BookmarkIcon, BookmarkCheck, ChevronLeft, ChevronRight, List, Maximize2, NotebookPen, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, BookOpen, Bookmark as BookmarkIcon, BookmarkCheck, ChevronLeft, ChevronRight, List, Maximize2, Moon, NotebookPen, ScrollText, Sun, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import * as pdfjs from "pdfjs-dist";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -14,6 +14,12 @@ import { addBookmark, listBookmarks, putSession, removeBookmark, type Bookmark }
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
 import { PdfCanvas } from "../features/reader/PdfCanvas";
+import { BookSpread, type BookHandle } from "../features/reader/BookSpread";
+import { chooseCols } from "../lib/spreads";
+
+type View = "book" | "classic";
+const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode: fine */ } };
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -32,7 +38,12 @@ export function ReaderPage() {
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);            // multiplier on top of "fit width"
   const [natural, setNatural] = useState<number | null>(null);   // page-1 width at scale 1
+  const [naturalH, setNaturalH] = useState<number | null>(null);  // page-1 height at scale 1
   const [boxWidth, setBoxWidth] = useState(0);
+  const [boxHeight, setBoxHeight] = useState(0);
+  const [view, setView] = useState<View>(() => (read("atlas.reader.view") === "classic" ? "classic" : "book"));
+  const [night, setNight] = useState(() => read("atlas.reader.night") === "1");
+  const bookRef = useRef<BookHandle>(null);
   const [conflict, setConflict] = useState<Progress | null>(null);
   const [ready, setReady] = useState(false);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
@@ -69,7 +80,9 @@ export function ReaderPage() {
         const doc = await task.promise;
         if (dead) return;
         const first = await doc.getPage(1);
-        setNatural(first.getViewport({ scale: 1 }).width);
+        const vp = first.getViewport({ scale: 1 });
+        setNatural(vp.width);
+        setNaturalH(vp.height);
         setPdf(doc);
         setReady(true);
       } catch (e) {
@@ -84,9 +97,10 @@ export function ReaderPage() {
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setBoxWidth(el.clientWidth));
+    const measure = () => { setBoxWidth(el.clientWidth); setBoxHeight(el.clientHeight); };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setBoxWidth(el.clientWidth);
+    measure();
     return () => ro.disconnect();
   }, [ready]);
 
@@ -181,12 +195,27 @@ export function ReaderPage() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
-      if (e.key === "ArrowRight" || e.key === "PageDown") go(page + 1);
-      else if (e.key === "ArrowLeft" || e.key === "PageUp") go(page - 1);
+      const next = e.key === "ArrowRight" || e.key === "PageDown";
+      const prev = e.key === "ArrowLeft" || e.key === "PageUp";
+      if (!next && !prev) return;
+      if (view === "book") bookRef.current?.turn(next ? 1 : -1);
+      else go(page + (next ? 1 : -1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, page]);
+  }, [go, page, view]);
+
+  const step = (dir: 1 | -1) => { if (view === "book") bookRef.current?.turn(dir); else go(page + dir); };
+  const chooseView = (v: View) => { setView(v); write("atlas.reader.view", v); };
+  const toggleNight = () => setNight((n) => { write("atlas.reader.night", n ? "0" : "1"); return !n; });
+
+  const cols = chooseCols(boxWidth, boxHeight);
+  const layout = useMemo(() => {
+    if (!natural || !naturalH || !boxWidth || !boxHeight) return null;
+    const s = Math.min((boxWidth - 40) / (cols * natural), (boxHeight - 40) / naturalH, 4);
+    if (!(s > 0)) return null;
+    return { scale: s, pageW: Math.floor(natural * s), pageH: Math.floor(naturalH * s) };
+  }, [natural, naturalH, boxWidth, boxHeight, cols]);
 
   const scale = useMemo(() => (natural && boxWidth ? ((boxWidth - 24) / natural) * zoom : 1), [natural, boxWidth, zoom]);
   const zoomBy = (dir: 1 | -1) => setZoom((z) => {
@@ -204,7 +233,16 @@ export function ReaderPage() {
         <Link to={`/library/${bookId}`} aria-label="Back to book details" className={iconBtn}><ArrowLeft size={18} /></Link>
         <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium md:text-base">{book?.title ?? "Loading…"}</h1>
         <div className="flex items-center">
-          <button aria-label="Fit to width" className={iconBtn} onClick={() => setZoom(1)} disabled={!ready}><Maximize2 size={17} /></button>
+          {view === "book" && (
+            <button aria-label={night ? "Use the light page" : "Use the night page"} aria-pressed={night} className={iconBtn} onClick={toggleNight} disabled={!ready}>
+              {night ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+          )}
+          <button aria-label={view === "book" ? "Switch to the classic scrolling view" : "Switch to the book view"} className={iconBtn}
+            onClick={() => chooseView(view === "book" ? "classic" : "book")} disabled={!ready}>
+            {view === "book" ? <ScrollText size={17} /> : <BookOpen size={17} />}
+          </button>
+          {view === "classic" && <button aria-label="Fit to width" className={iconBtn} onClick={() => setZoom(1)} disabled={!ready}><Maximize2 size={17} /></button>}
           <button
             aria-label={markedHere ? "Remove bookmark from this page" : "Bookmark this page"} aria-pressed={!!markedHere}
             className={`${iconBtn} ${markedHere ? "text-accent-text" : ""}`} onClick={() => void toggleBookmark()} disabled={!ready}
@@ -224,7 +262,10 @@ export function ReaderPage() {
         </div>
       )}
 
-      <div ref={boxRef} className="min-h-0 flex-1 overflow-auto p-3 text-center" id="reader-scroll">
+      <div ref={boxRef} id="reader-scroll"
+        className={view === "book" && !error && !missing
+          ? "flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_40%,#2a2350,#0b0a2b_75%)] p-5"
+          : "min-h-0 flex-1 overflow-auto p-3 text-center"}>
         {error ? (
           <div role="alert" className="mx-auto mt-16 max-w-md">
             <p className="text-lg font-medium">{error}</p>
@@ -232,6 +273,9 @@ export function ReaderPage() {
           </div>
         ) : missing ? (
           <AddPdfHere book={missing} onReady={() => { setMissing(null); setReloadKey((k) => k + 1); }} />
+        ) : pdf && view === "book" ? (
+          layout ? <BookSpread handle={bookRef} pdf={pdf} total={total} page={page} cols={cols} pageW={layout.pageW} pageH={layout.pageH}
+            scale={layout.scale} night={night} onTurn={setPage} onError={onCanvasError} /> : null
         ) : pdf ? (
           <PdfCanvas pdf={pdf} page={page} scale={scale} onError={onCanvasError} />
         ) : (
@@ -240,8 +284,8 @@ export function ReaderPage() {
       </div>
 
       <footer className="flex items-center justify-center gap-2 border-t border-line bg-surface px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-        <button aria-label="Zoom out" className={iconBtn} onClick={() => zoomBy(-1)} disabled={!ready}><ZoomOut size={18} /></button>
-        <button aria-label="Previous page" className={iconBtn} onClick={() => go(page - 1)} disabled={!ready || page <= 1}><ChevronLeft size={20} /></button>
+        {view === "classic" && <button aria-label="Zoom out" className={iconBtn} onClick={() => zoomBy(-1)} disabled={!ready}><ZoomOut size={18} /></button>}
+        <button aria-label="Previous page" className={iconBtn} onClick={() => step(-1)} disabled={!ready || page <= 1}><ChevronLeft size={20} /></button>
         <label className="flex items-center gap-2 text-sm">
           <span className="sr-only">Page number</span>
           <input
@@ -252,8 +296,8 @@ export function ReaderPage() {
           />
           <span className="text-muted">of {total || "…"}</span>
         </label>
-        <button aria-label="Next page" className={iconBtn} onClick={() => go(page + 1)} disabled={!ready || page >= total}><ChevronRight size={20} /></button>
-        <button aria-label="Zoom in" className={iconBtn} onClick={() => zoomBy(1)} disabled={!ready}><ZoomIn size={18} /></button>
+        <button aria-label="Next page" className={iconBtn} onClick={() => step(1)} disabled={!ready || page >= total}><ChevronRight size={20} /></button>
+        {view === "classic" && <button aria-label="Zoom in" className={iconBtn} onClick={() => zoomBy(1)} disabled={!ready}><ZoomIn size={18} /></button>}
       </footer>
 
       <Dialog open={listOpen} onClose={() => setListOpen(false)} title="Bookmarks">
