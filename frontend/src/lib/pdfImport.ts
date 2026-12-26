@@ -1,7 +1,10 @@
-import * as pdfjs from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+/** The PDF engine is big, so it is only fetched when a PDF is actually being added, never at app start. */
+async function loadPdfjs() {
+  const [pdfjs, worker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  return pdfjs;
+}
 
 const COVER_WIDTH = 360;
 export const MAX_PDF_MB = 500;
@@ -19,6 +22,7 @@ export interface PdfDetails {
 export async function readPdfDetails(file: Blob): Promise<PdfDetails> {
   const head = new Uint8Array(await file.slice(0, 5).arrayBuffer());
   if (String.fromCharCode(...head) !== "%PDF-") throw new PdfImportError("That file is not a PDF.");
+  const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   let doc;
   try { doc = await task.promise; } catch (e) {
