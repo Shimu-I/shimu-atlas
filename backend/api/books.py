@@ -89,6 +89,7 @@ def _serialize(db: Session, books: list[Book]) -> list[BookOut]:
     authors = svc.authors_for(db, ids)
     files = svc.files_for(db, ids)
     cats = svc.category_names(db, {b.category_id for b in books if b.category_id})
+    covers = svc.cover_ids(db, ids)
     out = []
     for b in books:
         f = files.get(b.id)
@@ -99,7 +100,7 @@ def _serialize(db: Session, books: list[Book]) -> list[BookOut]:
             rating=b.rating, review=b.review, reading_status=b.reading_status,
             pdf=PdfOut(page_count=f.page_count, size_bytes=f.size_bytes, original_filename=f.original_filename,
                        sha256=f.sha256, on_server=bool(f.stored_name)) if f else None,
-            has_cover=bool(f and f.cover_name), created_at=b.created_at, updated_at=b.updated_at,
+            has_cover=bool(f and f.cover_name) or b.id in covers, created_at=b.created_at, updated_at=b.updated_at,
         ))
     return out
 
@@ -158,13 +159,42 @@ def list_books(
     category: str | None = Query(default=None, max_length=100),
     sort: Literal["title", "added", "updated", "rating"] = "title",
     order: Literal["asc", "desc"] = "asc",
+    physical: bool | None = Query(default=None, description="true: only books you own on paper"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=24, ge=1, le=100),
     db: Session = Depends(get_db),
 ) -> BookPage:
     rows, total = svc.list_books(db, q=q, status=status, category=category, sort=sort,
-                                 desc=order == "desc", page=page, page_size=page_size)
+                                 desc=order == "desc", page=page, page_size=page_size, physical=physical)
     return BookPage(items=_serialize(db, rows), total=total, page=page, page_size=page_size)
+
+
+class PhysicalIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    authors: list[str] = Field(default_factory=list, max_length=10)
+    publisher: str | None = Field(default=None, max_length=200)
+    edition: str | None = Field(default=None, max_length=100)
+    category: str | None = Field(default=None, max_length=100)
+
+
+@router.post("/books/physical", response_model=BookOut, status_code=201)
+def add_physical(body: PhysicalIn, db: Session = Depends(get_db)) -> BookOut:
+    if not body.title.strip():
+        raise HTTPException(422, "Title cannot be empty")
+    return _serialize(db, [svc.add_physical_book(
+        db, title=body.title, authors=body.authors, publisher=body.publisher,
+        edition=body.edition, category=body.category)])[0]
+
+
+@router.put("/books/{book_id}/cover", response_model=BookOut)
+async def put_cover(book_id: int, cover: UploadFile = File(...), db: Session = Depends(get_db)) -> BookOut:
+    book = _get_or_404(db, book_id)
+    data = await cover.read(2 * 1024 * 1024 + 1)
+    try:
+        svc.set_cover(db, book, data)
+    except svc.LibraryError as e:
+        raise HTTPException(422, str(e)) from e
+    return _serialize(db, [book])[0]
 
 
 @router.get("/books/{book_id}", response_model=BookOut)

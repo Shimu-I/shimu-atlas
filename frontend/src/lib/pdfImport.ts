@@ -1,6 +1,6 @@
 
 /** The PDF engine is big, so it is only fetched when a PDF is actually being added, never at app start. */
-async function loadPdfjs() {
+export async function loadPdfjs() {
   const [pdfjs, worker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   return pdfjs;

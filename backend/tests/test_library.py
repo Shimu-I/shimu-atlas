@@ -87,6 +87,7 @@ def test_oversized_upload_rejected(tmp_path):
     ("get", "/api/books"), ("get", "/api/books/1"), ("get", "/api/books/1/file"),
     ("get", "/api/books/1/cover"), ("patch", "/api/books/1"), ("delete", "/api/books/1"),
     ("post", "/api/books/upload"), ("get", "/api/categories"),
+    ("post", "/api/books/physical"), ("put", "/api/books/1/cover"),
 ])
 def test_every_library_endpoint_requires_login(client, method, path):
     assert getattr(client, method)(path).status_code == 401
@@ -521,6 +522,58 @@ def test_book_without_a_cover_returns_404_and_deleting_removes_the_picture(logge
     assert r.json()["has_cover"] is False
     assert logged_in.get(f"/api/books/{r.json()['id']}/cover").status_code == 404
     b = _register(logged_in).json()
+    assert logged_in.delete(f"/api/books/{b['id']}").status_code == 204
+    with Session(logged_in.app.state.engine) as db:
+        assert db.exec(select(BookCover)).all() == []
+
+
+# ------------------------------------------------------------------ physical books
+
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
+
+
+def test_physical_book_has_no_pdf_and_can_get_a_cover(logged_in):
+    r = logged_in.post("/api/books/physical", json={
+        "title": "Fluent Python", "authors": ["Luciano Ramalho"], "publisher": "O'Reilly",
+        "edition": "2nd Edition", "category": "Python & Software Craft"})
+    assert r.status_code == 201
+    b = r.json()
+    assert b["physical_copy"] is True and b["pdf"] is None and b["has_cover"] is False
+    assert b["authors"] == ["Luciano Ramalho"] and b["category"] == "Python & Software Craft"
+    assert logged_in.get(f"/api/books/{b['id']}/cover").status_code == 404
+
+    put = logged_in.put(f"/api/books/{b['id']}/cover", files={"cover": ("c.jpg", JPEG, "image/jpeg")})
+    assert put.status_code == 200 and put.json()["has_cover"] is True
+    got = logged_in.get(f"/api/books/{b['id']}/cover")
+    assert got.status_code == 200 and got.content == JPEG
+    # a second upload replaces the first
+    logged_in.put(f"/api/books/{b['id']}/cover", files={"cover": ("c.jpg", JPEG + b"1", "image/jpeg")})
+    assert logged_in.get(f"/api/books/{b['id']}/cover").content == JPEG + b"1"
+
+
+def test_cover_must_be_a_small_real_jpeg(logged_in):
+    b = logged_in.post("/api/books/physical", json={"title": "X"}).json()
+    bad = logged_in.put(f"/api/books/{b['id']}/cover", files={"cover": ("c.png", b"\x89PNG....", "image/png")})
+    assert bad.status_code == 422
+    big = logged_in.put(f"/api/books/{b['id']}/cover", files={"cover": ("c.jpg", JPEG + b"0" * 2_100_000, "image/jpeg")})
+    assert big.status_code == 422
+    assert logged_in.put("/api/books/9999/cover", files={"cover": ("c.jpg", JPEG, "image/jpeg")}).status_code == 404
+
+
+def test_physical_filter_and_empty_title(logged_in):
+    add(logged_in, "pdf-only", title="Digital One")
+    logged_in.post("/api/books/physical", json={"title": "Paper One", "category": "AI"})
+    only = logged_in.get("/api/books", params={"physical": "true"}).json()
+    assert [x["title"] for x in only["items"]] == ["Paper One"]
+    digital = logged_in.get("/api/books", params={"physical": "false"}).json()
+    assert [x["title"] for x in digital["items"]] == ["Digital One"]
+    assert logged_in.get("/api/books").json()["total"] == 2
+    assert logged_in.post("/api/books/physical", json={"title": "   "}).status_code == 422
+
+
+def test_deleting_a_physical_book_removes_its_cover(logged_in, ):
+    b = logged_in.post("/api/books/physical", json={"title": "Gone"}).json()
+    logged_in.put(f"/api/books/{b['id']}/cover", files={"cover": ("c.jpg", JPEG, "image/jpeg")})
     assert logged_in.delete(f"/api/books/{b['id']}").status_code == 204
     with Session(logged_in.app.state.engine) as db:
         assert db.exec(select(BookCover)).all() == []

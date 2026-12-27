@@ -80,7 +80,7 @@ def _load(db: Session, entity: str, uid: str) -> dict | None:
         if b is None:
             return None
         f = books_svc.files_for(db, [b.id]).get(b.id)
-        data = {"id": b.id, **_book_fields(db, b), "has_cover": bool(f and f.cover_name),
+        data = {"id": b.id, **_book_fields(db, b), "has_cover": bool(f and f.cover_name) or bool(books_svc.cover_ids(db, [b.id])),
                 "created_at": iso(b.created_at), "updated_at": iso(b.updated_at),
                 "pdf": {"sha256": f.sha256, "page_count": f.page_count, "size_bytes": f.size_bytes,
                         "original_filename": f.original_filename, "on_server": bool(f.stored_name)} if f else None}
