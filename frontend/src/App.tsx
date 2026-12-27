@@ -7,7 +7,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { Button } from "./components/ui/Button";
 import { AuthPage } from "./pages/AuthPage";
 import { Dashboard } from "./pages/Dashboard";
-import { BookDetailPage, LibraryPage, NotesPage, ReaderPage, SettingsPage } from "./lib/lazyPages";
+import { BookDetailPage, LibraryPage, NotesPage, ReaderPage, SettingsPage, ShelfPage } from "./lib/lazyPages";
 import { clearCache } from "./lib/cache";
 import { Suspense } from "react";
 import { Skeleton } from "./components/ui/Skeleton";
@@ -60,6 +60,7 @@ export default function App() {
       <Route element={<AppShell username={auth.authRequired ? auth.username : undefined} onSignOut={auth.authRequired ? signOut : undefined} />}>
         <Route index element={<Dashboard />} />
         <Route path="library" element={<LibraryPage />} />
+        <Route path="shelf" element={<ShelfPage />} />
         <Route path="library/:id" element={<BookDetailPage />} />
         <Route path="notes" element={<NotesPage />} />
         <Route path="notes/:id" element={<NotesPage />} />

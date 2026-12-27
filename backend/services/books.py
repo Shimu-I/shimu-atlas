@@ -249,6 +249,43 @@ def register_device_book(db: Session, settings: Settings, *, sha256: str, filena
         raise
 
 
+def add_physical_book(db: Session, *, title: str, authors: list[str], publisher: str | None,
+                      edition: str | None, category: str | None) -> Book:
+    """A book you own on paper: no PDF, just its details (and later a cover)."""
+    book = Book(title=title.strip(), publisher=(publisher or "").strip() or None,
+                edition=(edition or "").strip() or None, physical_copy=True)
+    db.add(book)
+    db.flush()
+    book.category_id = _category_id(db, category)
+    _set_authors(db, book, authors)
+    db.commit()
+    db.refresh(book)
+    return book
+
+
+def set_cover(db: Session, book: Book, jpeg: bytes) -> None:
+    """Replace the cover. Only a real, small JPEG is accepted."""
+    if len(jpeg) > 2 * 1024 * 1024:
+        raise LibraryError("The cover is larger than 2 MB.")
+    if not jpeg.startswith(b"\xff\xd8"):
+        raise LibraryError("The cover must be a JPEG picture.")
+    row = db.get(BookCover, book.id)
+    if row is None:
+        db.add(BookCover(book_id=book.id, content=jpeg))
+    else:
+        row.content = jpeg
+        db.add(row)
+    book.updated_at = utcnow()
+    db.add(book)
+    db.commit()
+
+
+def cover_ids(db: Session, book_ids: list[int]) -> set[int]:
+    if not book_ids:
+        return set()
+    return set(db.exec(select(BookCover.book_id).where(BookCover.book_id.in_(book_ids))).all())
+
+
 # ---------------------------------------------------------------- helpers
 
 def _set_authors(db: Session, book: Book, names: list[str]) -> None:
@@ -290,8 +327,11 @@ SORTS = ("title", "added", "updated", "rating")
 
 
 def list_books(db: Session, *, q: str | None, status: str | None, category: str | None,
-               sort: str, desc: bool, page: int, page_size: int) -> tuple[list[Book], int]:
+               sort: str, desc: bool, page: int, page_size: int,
+               physical: bool | None = None) -> tuple[list[Book], int]:
     stmt = select(Book)
+    if physical is not None:
+        stmt = stmt.where(Book.physical_copy == physical)
     if q and q.strip():
         like = _like(q.strip())
         by_author = (select(BookAuthor.book_id).join(Author, Author.id == BookAuthor.author_id)
