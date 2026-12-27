@@ -6,6 +6,7 @@ import type { Book } from "../../lib/books";
 import { Dialog } from "../../components/ui/Dialog";
 import { Button } from "../../components/ui/Button";
 import { deviceFilesSupported, requestPersistence, saveDeviceFile, sha256Hex, removeDeviceFile } from "../../lib/deviceFiles";
+import { outlineKey, storeOutline } from "../../lib/outline";
 import { MAX_PDF_MB, PdfImportError, readPdfDetails } from "../../lib/pdfImport";
 
 /** Reads the PDF in this browser, keeps the file on this device and sends only details and a small cover to the server. */
@@ -13,6 +14,7 @@ async function importOnDevice(file: File): Promise<Book> {
   if (file.size > MAX_PDF_MB * 1024 * 1024) throw new PdfImportError(`This file is larger than the ${MAX_PDF_MB} MB limit.`);
   const details = await readPdfDetails(file);
   const sha = await sha256Hex(file);
+  storeOutline(outlineKey(sha), details.outline);
   const fd = new FormData();
   fd.append("sha256", sha);
   fd.append("filename", file.name);

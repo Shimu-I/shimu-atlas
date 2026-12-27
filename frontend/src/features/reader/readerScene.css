@@ -1,0 +1,50 @@
+/* The reading room: a dark desk lit by a warm lamp. Built from gradients only (no photo files),
+   so it costs nothing to download and is always sharp. The book sits on the desk in the middle. */
+.reader-scene {
+  --scene-card: rgb(22 16 28 / 0.62);
+  --scene-line: rgb(255 255 255 / 0.10);
+  --scene-text: #f4efe6;
+  --scene-muted: #c9bfd6;
+  --scene-accent: #8b5cf6;
+  color: var(--scene-text);
+  background:
+    radial-gradient(ellipse 42% 34% at 52% 6%, rgb(255 178 84 / 0.5), transparent 72%),     /* the lamp */
+    radial-gradient(ellipse 22% 34% at 4% 30%, rgb(255 168 90 / 0.10), transparent 70%),     /* shelves, left */
+    radial-gradient(ellipse 60% 55% at 50% 58%, rgb(0 0 0 / 0), rgb(0 0 0 / 0.62) 100%),      /* vignette */
+    linear-gradient(180deg, #0e0a14 0%, #130c10 46%, #24160d 72%, #3a2414 100%);              /* wall into desk */
+}
+.reader-scene::before {            /* wood grain on the desk, bottom third only */
+  content: ""; position: absolute; inset: 62% 0 0 0; pointer-events: none; opacity: 0.55;
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.018) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.10) 0 2px, transparent 2px 23px),
+    linear-gradient(180deg, transparent, rgb(255 190 110 / 0.07));
+}
+.reader-scene::after {             /* soft bokeh lights in the background */
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.5;
+  background:
+    radial-gradient(circle at 70% 22%, rgb(255 190 110 / 0.16) 0 14px, transparent 15px),
+    radial-gradient(circle at 80% 30%, rgb(255 190 110 / 0.10) 0 22px, transparent 23px),
+    radial-gradient(circle at 12% 20%, rgb(255 190 110 / 0.10) 0 18px, transparent 19px);
+  filter: blur(6px);
+}
+.scene-card {
+  background: var(--scene-card);
+  border: 1px solid var(--scene-line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px -14px rgb(0 0 0 / 0.7);
+}
+.scene-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  min-height: 2.75rem; min-width: 2.75rem; border-radius: 9999px; color: var(--scene-text);
+  transition: background-color 0.15s;
+}
+.scene-btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.10); }
+.scene-btn:disabled { opacity: 0.4; }
+.scene-btn[aria-pressed="true"] { color: #c9b8ff; }
+.scene-muted { color: var(--scene-muted); }
+.scene-range { accent-color: var(--scene-accent); width: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .reader-scene .scene-card { transition: opacity 0.2s, transform 0.2s; }
+}

@@ -3,10 +3,10 @@ import { chooseCols, dragProgress, maxSpread, pageOfSpread, pagesOf, spreadOf, t
 
 describe("book spreads", () => {
   it("uses two pages only on a wide landscape area", () => {
-    expect(chooseCols(1400, 800)).toBe(2);
-    expect(chooseCols(1000, 900)).toBe(1);
-    expect(chooseCols(390, 700)).toBe(1);
-    expect(chooseCols(700, 300)).toBe(1);
+    expect(chooseCols(1400, 800, 420, 595)).toBe(2);
+    expect(chooseCols(1000, 860, 420, 595)).toBe(2);   // laptop with side panels open
+    expect(chooseCols(800, 1100, 420, 595)).toBe(1);   // tall tablet
+    expect(chooseCols(390, 700, 420, 595)).toBe(1);    // phone
   });
 
   it("puts the cover alone on the right and then pairs 2-3, 4-5 ...", () => {
