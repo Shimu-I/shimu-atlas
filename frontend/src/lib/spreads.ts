@@ -3,9 +3,13 @@
 
 export type Cols = 1 | 2;
 
-/** Two pages side by side only when the reading area is clearly landscape and wide enough. */
-export function chooseCols(width: number, height: number): Cols {
-  return width >= 760 && width / Math.max(height, 1) >= 1.2 ? 2 : 1;
+/** Two pages side by side when the reading area is wide enough that they are not much smaller than a
+ *  single page would be (so a laptop gets a real open book, a phone or a tall tablet gets one page). */
+export function chooseCols(width: number, height: number, pageW = 0.7, pageH = 1, margin = 40): Cols {
+  if (width < 700 || height <= 0) return 1;
+  const one = Math.min((width - margin) / pageW, (height - margin) / pageH);
+  const two = Math.min((width - margin) / (2 * pageW), (height - margin) / pageH);
+  return one > 0 && two >= one * 0.7 ? 2 : 1;
 }
 
 export function spreadOf(page: number, cols: Cols): number {

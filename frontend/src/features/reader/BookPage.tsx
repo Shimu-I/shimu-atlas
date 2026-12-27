@@ -1,13 +1,14 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import { peekBitmap, pixelRatio, renderBitmap } from "../../lib/pageBitmaps";
+import { PAPERS, type PaperTheme } from "../../lib/readerPrefs";
 import "./textLayer.css";
 
 /** One page of the book: the picture (copied from the cache, so it appears instantly when it was drawn
  *  in advance) with the invisible text layer on top so words can still be selected and copied.
  *  `page` 0 means "no page here" and renders nothing. */
-export const BookPage = memo(function BookPage({ pdf, page, scale, width, height, night, onError }: {
-  pdf: PDFDocumentProxy; page: number; scale: number; width: number; height: number; night: boolean;
+export const BookPage = memo(function BookPage({ pdf, page, scale, width, height, paper, onError }: {
+  pdf: PDFDocumentProxy; page: number; scale: number; width: number; height: number; paper: PaperTheme;
   onError: (m: string) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -66,11 +67,11 @@ export const BookPage = memo(function BookPage({ pdf, page, scale, width, height
 
   if (page < 1) return <div style={{ width, height }} aria-hidden />;
   return (
-    <div className="relative overflow-hidden bg-[#fdfaf3]" style={{ width, height }} data-page={page}>
+    <div className="relative overflow-hidden" style={{ width, height, background: PAPERS[paper].sheet }} data-page={page}>
       <canvas
         ref={canvasRef} role="img" aria-label={`Page ${page}`}
-        className="block mix-blend-multiply"
-        style={{ filter: night ? "invert(0.92) hue-rotate(180deg) brightness(0.9)" : undefined }}
+        className={`block ${PAPERS[paper].blend ? "mix-blend-multiply" : ""}`}
+        style={{ filter: PAPERS[paper].filter }}
       />
       <div ref={textRef} className="textLayer" data-testid="text-layer" />
     </div>

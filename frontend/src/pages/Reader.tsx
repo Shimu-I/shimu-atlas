@@ -2,7 +2,8 @@ import { getDeviceFile } from "../lib/deviceFiles";
 import { AddPdfHere } from "../features/reader/AddPdfHere";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BookOpen, Bookmark as BookmarkIcon, BookmarkCheck, ChevronLeft, ChevronRight, List, Maximize2, Moon, NotebookPen, ScrollText, Sun, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import "../features/reader/readerScene.css";
+import { Trash2, X } from "lucide-react";
 import * as pdfjs from "pdfjs-dist";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -16,6 +17,11 @@ import { Dialog } from "../components/ui/Dialog";
 import { PdfCanvas } from "../features/reader/PdfCanvas";
 import { BookSpread, type BookHandle } from "../features/reader/BookSpread";
 import { chooseCols } from "../lib/spreads";
+import { usePaper, useStored, PAPERS } from "../lib/readerPrefs";
+import { BottomBar, LeftRail, TopBar } from "../features/reader/ReaderChrome";
+import { ReaderPanels } from "../features/reader/ReaderPanels";
+import { ContentsPanel } from "../features/reader/ContentsPanel";
+import { extractOutline, loadStoredOutline, outlineKey, storeOutline, type OutlineItem } from "../lib/outline";
 
 type View = "book" | "classic";
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -24,6 +30,18 @@ const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+
+function useMinWidth(px: number) {
+  const q = `(min-width: ${px}px)`;
+  const [on, setOn] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const f = () => setOn(mq.matches);
+    mq.addEventListener("change", f);
+    return () => mq.removeEventListener("change", f);
+  }, [q]);
+  return on;
+}
 
 export function ReaderPage() {
   const { id } = useParams();
@@ -42,7 +60,20 @@ export function ReaderPage() {
   const [boxWidth, setBoxWidth] = useState(0);
   const [boxHeight, setBoxHeight] = useState(0);
   const [view, setView] = useState<View>(() => (read("atlas.reader.view") === "classic" ? "classic" : "book"));
-  const [night, setNight] = useState(() => read("atlas.reader.night") === "1");
+  const [paper, setPaper] = usePaper();
+  const [focus, setFocus] = useState(false);
+  const [contentsPref, setContentsPref] = useStored<"1" | "0">("atlas.reader.contents", window.innerWidth >= 1700 ? "1" : "0", ["1", "0"]);
+  const [contentsSheet, setContentsSheet] = useState(false);
+  const [outline, setOutline] = useState<OutlineItem[] | null>(null);
+  const [outlineLoading, setOutlineLoading] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [sheet, setSheet] = useState(false);      // the side panels as a pop-up on narrower screens
+  const [show, setShow] = useState({ notes: true, settings: true, insights: true });
+  useEffect(() => {
+    const on = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
   const bookRef = useRef<BookHandle>(null);
   const [conflict, setConflict] = useState<Progress | null>(null);
   const [ready, setReady] = useState(false);
@@ -207,9 +238,36 @@ export function ReaderPage() {
 
   const step = (dir: 1 | -1) => { if (view === "book") bookRef.current?.turn(dir); else go(page + dir); };
   const chooseView = (v: View) => { setView(v); write("atlas.reader.view", v); };
-  const toggleNight = () => setNight((n) => { write("atlas.reader.night", n ? "0" : "1"); return !n; });
+  // The contents come from the PDF itself; they are remembered on this device after the first read.
+  const outlineId = book?.pdf?.sha256 ?? `book-${bookId}`;
+  useEffect(() => {
+    if (!pdf) return;
+    const key = outlineKey(outlineId);
+    const stored = loadStoredOutline(key);
+    if (stored) { setOutline(stored); return; }
+    let dead = false;
+    setOutlineLoading(true);
+    extractOutline(pdf).then((items) => { if (dead) return; storeOutline(key, items); setOutline(items); }).finally(() => { if (!dead) setOutlineLoading(false); });
+    return () => { dead = true; };
+  }, [pdf, outlineId]);
+  const isWide = useMinWidth(1024);
+  const roomForBoth = useMinWidth(1700);       // contents + notes panels + a full two-page spread
+  const toggleContents = () => { if (isWide) setContentsPref(contentsPref === "1" ? "0" : "1"); else setContentsSheet(true); };
+  const contentsOpen = isWide && contentsPref === "1";
+  const paperIsDark = paper === "midnight";
+  const toggleTheme = () => setPaper(paperIsDark ? "classic" : "midnight");
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
+  const percent = total > 0 ? Math.min(100, Math.round((page / total) * 100)) : 0;
+  const panels = (
+    <ReaderPanels bookId={bookId} page={page} total={total} bookmarks={bookmarks.length} percent={percent}
+      paper={paper} onPaper={setPaper} focus={focus} onFocus={setFocus}
+      show={show} onHide={(k) => setShow((v) => ({ ...v, [k]: false }))} />
+  );
 
-  const cols = chooseCols(boxWidth, boxHeight);
+  const cols = chooseCols(boxWidth, boxHeight, natural ?? 0.7, naturalH ?? 1);
   const layout = useMemo(() => {
     if (!natural || !naturalH || !boxWidth || !boxHeight) return null;
     const s = Math.min((boxWidth - 40) / (cols * natural), (boxHeight - 40) / naturalH, 4);
@@ -227,78 +285,83 @@ export function ReaderPage() {
 
   const iconBtn = "flex size-11 items-center justify-center rounded-control hover:bg-surface-2 disabled:opacity-40";
 
+
   return (
-    <div className="flex h-dvh flex-col bg-bg">
-      <header className="flex items-center gap-1 border-b border-line bg-surface px-2 py-1.5 md:px-4">
-        <Link to={`/library/${bookId}`} aria-label="Back to book details" className={iconBtn}><ArrowLeft size={18} /></Link>
-        <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium md:text-base">{book?.title ?? "Loading…"}</h1>
-        <div className="flex items-center">
-          {view === "book" && (
-            <button aria-label={night ? "Use the light page" : "Use the night page"} aria-pressed={night} className={iconBtn} onClick={toggleNight} disabled={!ready}>
-              {night ? <Sun size={17} /> : <Moon size={17} />}
+    <div className="reader-scene relative h-dvh overflow-hidden">
+      <div className="relative z-10 flex h-full gap-4 p-3 md:p-4">
+        {!focus && <LeftRail compact={contentsOpen} />}
+        {!focus && contentsOpen && (
+          <aside aria-label="Contents panel" className="hidden w-72 shrink-0 lg:block">
+            <ContentsPanel outline={outline} loading={outlineLoading} page={page} onGo={go} onClose={() => setContentsPref("0")} />
+          </aside>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          {!focus ? (
+            <TopBar
+              libraryHref={`/library/${bookId}`} ready={ready} view={view}
+              onView={() => chooseView(view === "book" ? "classic" : "book")}
+              paperIsDark={paperIsDark} onToggleTheme={toggleTheme} fullscreen={fullscreen} onFullscreen={toggleFullscreen}
+              onSettings={() => setSheet(true)} marked={!!markedHere} onBookmark={() => void toggleBookmark()}
+              noteHref={`/notes/new?book=${bookId}&page=${page}`} bookmarkCount={bookmarks.length} onBookmarks={() => setListOpen(true)}
+              zoom={view === "classic" ? { out: () => zoomBy(-1), in: () => zoomBy(1) } : undefined}
+              contentsOpen={contentsOpen} onContents={toggleContents}
+            />
+          ) : (
+            <button className="scene-card scene-btn absolute right-4 top-4 z-20 gap-2 px-4 text-sm" onClick={() => setFocus(false)}>
+              <X aria-hidden size={16} /> Leave focus mode
             </button>
           )}
-          <button aria-label={view === "book" ? "Switch to the classic scrolling view" : "Switch to the book view"} className={iconBtn}
-            onClick={() => chooseView(view === "book" ? "classic" : "book")} disabled={!ready}>
-            {view === "book" ? <ScrollText size={17} /> : <BookOpen size={17} />}
-          </button>
-          {view === "classic" && <button aria-label="Fit to width" className={iconBtn} onClick={() => setZoom(1)} disabled={!ready}><Maximize2 size={17} /></button>}
-          <button
-            aria-label={markedHere ? "Remove bookmark from this page" : "Bookmark this page"} aria-pressed={!!markedHere}
-            className={`${iconBtn} ${markedHere ? "text-accent-text" : ""}`} onClick={() => void toggleBookmark()} disabled={!ready}
-          >{markedHere ? <BookmarkCheck size={18} /> : <BookmarkIcon size={18} />}</button>
-          <Link aria-label="Write a note about this page" to={`/notes/new?book=${bookId}&page=${page}`} className={iconBtn}><NotebookPen size={18} /></Link>
-          <button aria-label={`Bookmarks (${bookmarks.length})`} className={iconBtn} onClick={() => setListOpen(true)} disabled={!ready}><List size={18} /></button>
-        </div>
-      </header>
+          <h1 className="sr-only">{book?.title ?? "Loading…"}</h1>
 
-      {notice && <div role="alert" className="border-b border-line bg-surface-2 px-4 py-2 text-sm">{notice}</div>}
+          {notice && <div role="alert" className="scene-card rounded-xl px-4 py-2 text-sm">{notice}</div>}
+          {conflict && (
+            <div role="status" className="scene-card flex flex-wrap items-center gap-3 rounded-xl px-4 py-2 text-sm">
+              <span>You were last on page {conflict.page} on another device.</span>
+              <Button variant="primary" onClick={() => { go(conflict.page); setConflict(null); }}>Go to page {conflict.page}</Button>
+              <Button variant="ghost" className="!text-white" onClick={() => setConflict(null)}>Stay here</Button>
+            </div>
+          )}
 
-      {conflict && (
-        <div role="status" className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2 px-4 py-2 text-sm">
-          <span>You were last on page {conflict.page} on another device.</span>
-          <Button variant="primary" onClick={() => { go(conflict.page); setConflict(null); }}>Go to page {conflict.page}</Button>
-          <Button variant="ghost" onClick={() => setConflict(null)}>Stay here</Button>
-        </div>
-      )}
-
-      <div ref={boxRef} id="reader-scroll"
-        className={view === "book" && !error && !missing
-          ? "flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_40%,#2a2350,#0b0a2b_75%)] p-5"
-          : "min-h-0 flex-1 overflow-auto p-3 text-center"}>
-        {error ? (
-          <div role="alert" className="mx-auto mt-16 max-w-md">
-            <p className="text-lg font-medium">{error}</p>
-            <Link to={`/library/${bookId}`} className="mt-4 inline-block text-accent-text underline">Back to the book</Link>
+          <div ref={boxRef} id="reader-scroll"
+            className={view === "book" && !error && !missing
+              ? "flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 py-5"
+              : "flex min-h-0 flex-1 items-start justify-center overflow-auto p-1"}>
+            {error ? (
+              <div role="alert" className="glass mx-auto mt-16 max-w-md rounded-panel p-6 text-fg">
+                <p className="text-lg font-medium">{error}</p>
+                <Link to={`/library/${bookId}`} className="mt-4 inline-block text-accent-text underline">Back to the book</Link>
+              </div>
+            ) : missing ? (
+              <div className="glass m-auto max-w-lg rounded-panel p-2 text-fg">
+                <AddPdfHere book={missing} onReady={() => { setMissing(null); setReloadKey((k) => k + 1); }} />
+              </div>
+            ) : pdf && view === "book" ? (
+              layout ? <BookSpread handle={bookRef} pdf={pdf} total={total} page={page} cols={cols} pageW={layout.pageW} pageH={layout.pageH}
+                scale={layout.scale} paper={paper} onTurn={setPage} onError={onCanvasError} /> : null
+            ) : pdf ? (
+              <div className="rounded-sm shadow-2xl" style={{ background: PAPERS[paper].sheet }}>
+                <PdfCanvas pdf={pdf} page={page} scale={scale} onError={onCanvasError} />
+              </div>
+            ) : (
+              <p role="status" className="scene-muted mt-16">Opening book…</p>
+            )}
           </div>
-        ) : missing ? (
-          <AddPdfHere book={missing} onReady={() => { setMissing(null); setReloadKey((k) => k + 1); }} />
-        ) : pdf && view === "book" ? (
-          layout ? <BookSpread handle={bookRef} pdf={pdf} total={total} page={page} cols={cols} pageW={layout.pageW} pageH={layout.pageH}
-            scale={layout.scale} night={night} onTurn={setPage} onError={onCanvasError} /> : null
-        ) : pdf ? (
-          <PdfCanvas pdf={pdf} page={page} scale={scale} onError={onCanvasError} />
-        ) : (
-          <p role="status" className="mt-16 text-muted">Opening book…</p>
-        )}
+
+          {!focus && <BottomBar page={page} total={total} ready={ready} percent={percent}
+            onPrev={() => step(-1)} onNext={() => step(1)} onGo={go} />}
+        </div>
+        {!focus && !(contentsOpen && !roomForBoth) && <aside aria-label="Reading panels" className="hidden w-72 shrink-0 flex-col gap-3 overflow-y-auto xl:flex">{panels}</aside>}
       </div>
 
-      <footer className="flex items-center justify-center gap-2 border-t border-line bg-surface px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-        {view === "classic" && <button aria-label="Zoom out" className={iconBtn} onClick={() => zoomBy(-1)} disabled={!ready}><ZoomOut size={18} /></button>}
-        <button aria-label="Previous page" className={iconBtn} onClick={() => step(-1)} disabled={!ready || page <= 1}><ChevronLeft size={20} /></button>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="sr-only">Page number</span>
-          <input
-            key={page} defaultValue={page} inputMode="numeric" aria-label="Page number" disabled={!ready}
-            className="h-11 w-16 rounded-control border border-line-strong bg-bg px-2 text-center text-fg"
-            onKeyDown={(e) => { if (e.key === "Enter") go(Number((e.target as HTMLInputElement).value)); }}
-            onBlur={(e) => { const n = Number(e.target.value); if (n && n !== page) go(n); }}
-          />
-          <span className="text-muted">of {total || "…"}</span>
-        </label>
-        <button aria-label="Next page" className={iconBtn} onClick={() => step(1)} disabled={!ready || page >= total}><ChevronRight size={20} /></button>
-        {view === "classic" && <button aria-label="Zoom in" className={iconBtn} onClick={() => zoomBy(1)} disabled={!ready}><ZoomIn size={18} /></button>}
-      </footer>
+      <Dialog open={contentsSheet} onClose={() => setContentsSheet(false)} title="Contents" className="lg:hidden !bg-[#17101c] !border-white/10">
+        <div className="reader-scene h-[75dvh] !bg-none !bg-[#17101c] p-3">
+          <ContentsPanel outline={outline} loading={outlineLoading} page={page} onGo={(n) => { go(n); setContentsSheet(false); }} onClose={() => setContentsSheet(false)} />
+        </div>
+      </Dialog>
+
+      <Dialog open={sheet} onClose={() => setSheet(false)} title="Reading panels" className="xl:hidden !bg-[#17101c] !border-white/10">
+        <div className="reader-scene flex max-h-[80dvh] flex-col gap-3 overflow-y-auto !bg-none !bg-[#17101c] p-4">{panels}</div>
+      </Dialog>
 
       <Dialog open={listOpen} onClose={() => setListOpen(false)} title="Bookmarks">
         <div className="p-5">

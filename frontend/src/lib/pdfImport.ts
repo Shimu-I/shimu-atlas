@@ -6,12 +6,15 @@ async function loadPdfjs() {
   return pdfjs;
 }
 
+import { extractOutline, type OutlineItem } from "./outline";
+
 const COVER_WIDTH = 360;
 export const MAX_PDF_MB = 500;
 
 export class PdfImportError extends Error {}
 
 export interface PdfDetails {
+  outline: OutlineItem[];
   pageCount: number;
   title: string | null;
   author: string | null;
@@ -44,6 +47,7 @@ export async function readPdfDetails(file: Blob): Promise<PdfDetails> {
       await page.render({ canvas, viewport }).promise;
       cover = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.8));
     } catch { cover = null; }   // a missing cover never blocks adding a book
-    return { pageCount: doc.numPages, title: str(info.Title), author: str(info.Author), cover };
+    const outline = await extractOutline(doc);     // the first thing read from a new PDF: its table of contents
+    return { outline, pageCount: doc.numPages, title: str(info.Title), author: str(info.Author), cover };
   } finally { void task.destroy(); }
 }

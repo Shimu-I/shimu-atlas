@@ -2,7 +2,9 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { BookPage } from "./BookPage";
+import { PageCurl, type CurlHandle } from "./PageCurl";
 import { prefetchBitmaps } from "../../lib/pageBitmaps";
+import { PAPERS, type PaperTheme } from "../../lib/readerPrefs";
 import { dragProgress, maxSpread, pageOfSpread, pagesOf, spreadOf, type Cols } from "../../lib/spreads";
 
 export type BookHandle = { turn: (dir: 1 | -1) => boolean };
@@ -15,9 +17,9 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
  *  previous spread: by click on a page edge, by dragging the edge, by swiping (touch), or from the keyboard
  *  (through the `turn` handle). The leaf is moved directly in the DOM each frame, so React does no work
  *  while the page is turning. */
-export function BookSpread({ pdf, total, page, cols, pageW, pageH, scale, night, onTurn, onError, handle }: {
+export function BookSpread({ pdf, total, page, cols, pageW, pageH, scale, paper, onTurn, onError, handle }: {
   pdf: PDFDocumentProxy; total: number; page: number; cols: Cols; pageW: number; pageH: number; scale: number;
-  night: boolean; onTurn: (page: number) => void; onError: (m: string) => void; handle?: Ref<BookHandle>;
+  paper: PaperTheme; onTurn: (page: number) => void; onError: (m: string) => void; handle?: Ref<BookHandle>;
 }) {
   const [shown, setShown] = useState(() => spreadOf(page, cols));
   const [flip, setFlip] = useState<{ dir: Dir } | null>(null);
@@ -26,9 +28,8 @@ export function BookSpread({ pdf, total, page, cols, pageW, pageH, scale, night,
   const auto = useRef(false);           // true when the turn plays by itself (not following a finger)
   const raf = useRef(0);
   const drag = useRef<{ dir: Dir | null; x: number; y: number; moved: boolean; lastX: number; lastTime: number; v: number } | null>(null);
-  const leafRef = useRef<HTMLDivElement>(null);
-  const castL = useRef<HTMLDivElement>(null);
-  const castR = useRef<HTMLDivElement>(null);
+  const curlRef = useRef<CurlHandle>(null);
+  const dirRef = useRef<Dir>("fwd");
   const last = maxSpread(total, cols);
   const width = cols * pageW;
 
@@ -47,17 +48,8 @@ export function BookSpread({ pdf, total, page, cols, pageW, pageH, scale, night,
   }, [last]);
 
   const apply = useCallback(() => {
-    const leaf = leafRef.current;
     const t = tRef.current;
-    const dir = (leaf?.dataset.dir as Dir | undefined) ?? "fwd";
-    const progress = dir === "fwd" ? t : 1 - t;        // how far the leaf is across the book, 0 = right, 1 = left
-    if (leaf) {
-      leaf.style.transform = `rotateY(${-180 * progress}deg)`;
-      leaf.style.setProperty("--shade", String(0.9 * Math.sin(Math.PI * progress)));
-    }
-    const s = Math.sin(Math.PI * progress);
-    if (castR.current) castR.current.style.opacity = String(0.55 * s * (1 - progress));
-    if (castL.current) castL.current.style.opacity = String(0.55 * s * progress);
+    curlRef.current?.draw(dirRef.current === "fwd" ? t : 1 - t);   // 0 = leaf on the right, 1 = leaf on the left
   }, []);
 
   const animate = useCallback((to: 0 | 1, ms: number, done: () => void) => {
@@ -88,6 +80,7 @@ export function BookSpread({ pdf, total, page, cols, pageW, pageH, scale, night,
   const begin = useCallback((dir: Dir, byItself: boolean) => {
     if (flip || !canTurn(dir)) return false;
     auto.current = byItself;
+    dirRef.current = dir;
     tRef.current = 0;
     setFlip({ dir });
     return true;
@@ -187,8 +180,8 @@ export function BookSpread({ pdf, total, page, cols, pageW, pageH, scale, night,
   const leafFront = nxt ? cur.right : prv ? prv.right : 0;
   const leafBack = nxt ? nxt.left : prv ? cur.left : 0;
   const rightX = (cols - 1) * pageW;
-  const pageProps = { pdf, scale, width: pageW, height: pageH, night, onError };
-  const paper = night ? "#15131f" : "#fdfaf3";
+  const pageProps = { pdf, scale, width: pageW, height: pageH, paper, onError };
+  const sheet = PAPERS[paper].sheet;
 
   return (
     <div
@@ -199,9 +192,20 @@ export function BookSpread({ pdf, total, page, cols, pageW, pageH, scale, night,
       onPointerUp={(e) => endDrag(e)}
       onPointerCancel={(e) => endDrag(e, true)}
     >
-      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[3px] shadow-[0_28px_60px_-18px_rgba(0,0,0,0.65),0_6px_18px_rgba(0,0,0,0.35)]" />
-      {cols === 2 && <div className="absolute left-0 top-0 z-[1]" style={{ background: paper }}><BookPage {...pageProps} page={leftPage} /></div>}
-      <div className="absolute top-0 z-[1]" style={{ left: rightX, background: paper }}><BookPage {...pageProps} page={rightPage} /></div>
+      {/* The book's body: leather cover, the stack of page edges, a soft shadow on the desk, and the ribbon. */}
+      <div aria-hidden className="pointer-events-none absolute rounded-[6px]"
+        style={{ left: -14, right: -14, top: -9, bottom: -15, background: "linear-gradient(180deg,#4a3022,#24160f 70%,#170d08)",
+          boxShadow: "0 40px 70px -20px rgba(0,0,0,0.85), 0 10px 24px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08)" }} />
+      <div aria-hidden className="pointer-events-none absolute rounded-[3px]"
+        style={{ left: -5, right: -5, top: -2, bottom: -7, backgroundColor: sheet,
+          boxShadow: "inset 0 -2px 0 rgba(0,0,0,0.12), 0 -1px 0 rgba(0,0,0,0.2)",
+          backgroundImage: "repeating-linear-gradient(180deg, transparent 0 5px, rgba(0,0,0,0.10) 5px 6px)", backgroundSize: "100% 7px", backgroundPosition: "bottom", backgroundRepeat: "no-repeat" }} />
+      {cols === 2 && (
+        <div aria-hidden className="pointer-events-none absolute z-[6]"
+          style={{ left: pageW - 7, top: pageH - 4, width: 14, height: 46, background: "linear-gradient(90deg,#8a5a1c,#e2b04f 45%,#8a5a1c)", clipPath: "polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)", boxShadow: "0 6px 10px rgba(0,0,0,0.5)" }} />
+      )}
+      {cols === 2 && <div className="absolute left-0 top-0 z-[1]" style={{ background: sheet }}><BookPage {...pageProps} page={leftPage} /></div>}
+      <div className="absolute top-0 z-[1]" style={{ left: rightX, background: sheet }}><BookPage {...pageProps} page={rightPage} /></div>
 
       {cols === 2 && (
         <div aria-hidden className="pointer-events-none absolute top-0 z-[2] h-full"
@@ -213,26 +217,8 @@ export function BookSpread({ pdf, total, page, cols, pageW, pageH, scale, night,
       )}
 
       {flip && (
-        <>
-          {cols === 2 && <div ref={castL} aria-hidden className="pointer-events-none absolute left-0 top-0 z-[3] opacity-0"
-            style={{ width: pageW, height: pageH, background: "linear-gradient(to left, rgba(0,0,0,0.6), transparent 75%)" }} />}
-          <div ref={castR} aria-hidden className="pointer-events-none absolute top-0 z-[3] opacity-0"
-            style={{ left: rightX, width: pageW, height: pageH, background: "linear-gradient(to right, rgba(0,0,0,0.6), transparent 75%)" }} />
-          <div
-            ref={leafRef} data-dir={flip.dir} data-testid="leaf"
-            className="pointer-events-none absolute top-0 z-[5]"
-            style={{ left: rightX, width: pageW, height: pageH, transformOrigin: "left center", transformStyle: "preserve-3d", willChange: "transform" }}
-          >
-            <div className="absolute inset-0" style={{ backfaceVisibility: "hidden", background: paper }}>
-              <BookPage {...pageProps} page={leafFront} />
-              <div className="absolute inset-0" style={{ opacity: "var(--shade, 0)", background: "linear-gradient(to right, rgba(0,0,0,0.05), rgba(0,0,0,0.45))" }} />
-            </div>
-            <div className="absolute inset-0" style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)", background: paper }}>
-              <BookPage {...pageProps} page={leafBack} />
-              <div className="absolute inset-0" style={{ opacity: "var(--shade, 0)", background: "linear-gradient(to left, rgba(0,0,0,0.05), rgba(0,0,0,0.45))" }} />
-            </div>
-          </div>
-        </>
+        <PageCurl handle={curlRef} pdf={pdf} scale={scale} pageW={pageW} pageH={pageH} cols={cols}
+          frontPage={leafFront} backPage={leafBack} paper={paper} />
       )}
 
       {shown > 0 && (
