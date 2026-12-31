@@ -9,7 +9,7 @@ export interface Paper { label: string; sheet: string; filter?: string; blend: b
 export const PAPERS: Record<PaperTheme, Paper> = {
   classic: { label: "Classic", sheet: "#fdfaf3", blend: true, swatch: "linear-gradient(135deg,#fbf3df,#eadcb8)" },
   clean: { label: "Clean", sheet: "#ffffff", blend: false, swatch: "linear-gradient(135deg,#ffffff,#e9e9ee)" },
-  midnight: { label: "Midnight", sheet: "#15131f", filter: "invert(0.92) hue-rotate(180deg) brightness(0.9)", blend: true, swatch: "linear-gradient(135deg,#1c1a2b,#0c0b14)" },
+  midnight: { label: "Midnight", sheet: "#15131f", filter: "invert(0.92) hue-rotate(180deg) brightness(0.95)", blend: false, swatch: "linear-gradient(135deg,#1c1a2b,#0c0b14)" },
   vintage: { label: "Vintage", sheet: "#ecd9b0", filter: "sepia(0.55) saturate(0.9) brightness(0.97)", blend: true, swatch: "linear-gradient(135deg,#e7c996,#c99a5e)" },
 };
 
