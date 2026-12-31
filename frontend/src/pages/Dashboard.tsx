@@ -6,6 +6,8 @@ import { useCached } from "../lib/cache";
 import { prefetch, prefetchProps } from "../lib/prefetch";
 import { Skeleton } from "../components/ui/Skeleton";
 import { BookCover } from "../features/library/BookCover";
+import { DetailsLink } from "../features/library/BookCard";
+import { openHref } from "../lib/books";
 import { AddBookDialog } from "../features/library/AddBookDialog";
 
 const tile = "glass flex items-center gap-4 p-4";
@@ -112,14 +114,15 @@ export function Dashboard() {
         </div>
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {data?.recent.slice(0, 4).map((b) => (
-            <li key={b.id}>
-              <Link to={`/library/${b.id}`} {...prefetchProps(`/library/${b.id}`)} className="glass block overflow-hidden hover:brightness-110">
+            <li key={b.id} className="relative">
+              <Link to={openHref(b)} {...prefetchProps(openHref(b))} className="glass block overflow-hidden hover:brightness-110">
                 <BookCover book={b} className="aspect-[3/4] w-full" />
                 <div className="p-3">
                   <div className="truncate text-sm font-medium">{b.title}</div>
                   <div className="truncate text-xs text-muted">{b.authors.join(", ") || "Unknown author"}</div>
                 </div>
               </Link>
+              <DetailsLink book={b} className="absolute right-2 top-2" />
             </li>
           ))}
           <li>
