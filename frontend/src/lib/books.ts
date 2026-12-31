@@ -39,3 +39,6 @@ export function formatBytes(n: number): string {
   if (n < 1024 ** 3) return `${(n / 1024 / 1024).toFixed(1)} MB`;
   return `${(n / 1024 ** 3).toFixed(2)} GB`;
 }
+
+/** One click opens the book to read when it has a PDF; a paper-only book opens its details. */
+export const openHref = (b: Pick<Book, "id" | "pdf">) => (b.pdf ? `/read/${b.id}` : `/library/${b.id}`);

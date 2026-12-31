@@ -298,7 +298,7 @@ export function ReaderPage() {
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           {!focus ? (
             <TopBar
-              libraryHref={`/library/${bookId}`} ready={ready} view={view}
+              libraryHref="/library" ready={ready} view={view}
               onView={() => chooseView(view === "book" ? "classic" : "book")}
               paperIsDark={paperIsDark} onToggleTheme={toggleTheme} fullscreen={fullscreen} onFullscreen={toggleFullscreen}
               onSettings={() => setSheet(true)} marked={!!markedHere} onBookmark={() => void toggleBookmark()}

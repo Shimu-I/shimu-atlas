@@ -21,3 +21,7 @@ Principle: do not make a PDF reader look like a book. Make a digital environment
 ## Status
 
 Not built yet unless listed in TASKS.md. Book mode (two-page spread with a turning leaf) is the first step.
+
+## Physical bookshelf (My Shelf)
+
+`shelf/physical-books-on-shelf.png` — the owner's reference for the physical-book library: every book is shown as a real object (cover, spine shading, hardcover thickness and visible page edges on the right) standing on a polished wooden shelf. Implemented in `frontend/src/features/shelf/PhysicalBook.tsx`.

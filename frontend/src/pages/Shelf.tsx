@@ -3,13 +3,13 @@ import { Link } from "react-router-dom";
 import { ImagePlus, LibraryBig, Plus, Search } from "lucide-react";
 import { api } from "../lib/api";
 import { useCached } from "../lib/cache";
-import type { Book, BookPage } from "../lib/books";
+import { openHref, type Book, type BookPage } from "../lib/books";
 import { authorLine, groupShelves } from "../lib/shelf";
 import { PageHeader } from "../components/ui/PageHeader";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Button } from "../components/ui/Button";
 import { PageSkeleton } from "../components/ui/Skeleton";
-import { BookCover } from "../features/library/BookCover";
+import { PhysicalBook } from "../features/shelf/PhysicalBook";
 import { AddPhysicalDialog } from "../features/shelf/AddPhysicalDialog";
 import { CoversFromPdfDialog } from "../features/shelf/CoversFromPdfDialog";
 
@@ -69,7 +69,7 @@ export function ShelfPage() {
                 <h2 id={`shelf-${s.name}`} className="mb-3 flex items-baseline gap-2 font-display text-lg font-semibold">
                   {s.name}<span className="text-sm font-normal text-muted">{s.books.length}</span>
                 </h2>
-                <ul className="grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-7">
+                <ul className="grid grid-cols-3 gap-x-5 gap-y-12 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-7">
                   {s.books.map((b) => <ShelfBook key={b.id} book={b} />)}
                 </ul>
               </section>
@@ -86,10 +86,10 @@ export function ShelfPage() {
 
 function ShelfBook({ book }: { book: Book }) {
   return (
-    <li className="group relative pb-3 after:absolute after:-inset-x-2 after:bottom-0 after:h-2.5 after:rounded-sm after:bg-gradient-to-b after:from-[#8a5a35] after:to-[#4a2c17] after:shadow-md after:content-['']">
-      <Link to={`/library/${book.id}`} className="block rounded-sm outline-offset-4" title={book.title}>
-        <BookCover book={book} className="aspect-[3/4] w-full rounded-[3px] shadow-[0_8px_16px_-6px_rgb(0_0_0/0.55),inset_3px_0_4px_-2px_rgb(255_255_255/0.35)] transition-transform duration-200 group-hover:-translate-y-1.5 group-focus-within:-translate-y-1.5" />
-        <span className="mt-2 line-clamp-2 block text-xs font-medium leading-snug">{book.title}</span>
+    <li className="group relative">
+      <Link to={openHref(book)} className="block rounded-sm outline-offset-4" title={book.title}>
+        <div className="shelf-board"><PhysicalBook book={book} /></div>
+        <span className="mt-5 line-clamp-2 block text-xs font-medium leading-snug">{book.title}</span>
         <span className="line-clamp-1 block text-[11px] text-muted">{authorLine(book.authors)}</span>
       </Link>
     </li>

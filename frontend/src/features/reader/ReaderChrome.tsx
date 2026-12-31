@@ -48,7 +48,7 @@ export function TopBar({
 }) {
   return (
     <header className="flex items-center gap-2">
-      <Link to={libraryHref} className="scene-card scene-btn gap-2 px-4 text-sm font-medium" aria-label="Back to the book">
+      <Link to={libraryHref} className="scene-card scene-btn gap-2 px-4 text-sm font-medium" aria-label="Back to Library">
         <ChevronLeft aria-hidden size={18} /><span className="hidden sm:inline">Back to Library</span><span className="sm:hidden">Back</span>
       </Link>
       <div className="flex-1" />
